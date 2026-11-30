@@ -292,6 +292,7 @@ class MigrationPlanRecord(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint("jsonb_typeof(plan) = 'object'", name="ck_migration_plan"),
+        UniqueConstraint("project_id", "id", name="uq_migration_plan_project_id"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     project_id: Mapped[UUID] = mapped_column(index=True)
@@ -315,3 +316,40 @@ class Clarification(Base):
     request: Mapped[dict[str, Any]] = mapped_column(JSONB)
     context: Mapped[dict[str, Any]] = mapped_column(JSONB)
     receipts: Mapped[list[str]] = mapped_column(JSONB, default=list)
+
+
+class ApprovalRequest(Base):
+    __tablename__ = "approval_requests"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "session_id"], ["sessions.project_id", "sessions.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "plan_id"],
+            ["migration_plans.project_id", "migration_plans.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("jsonb_typeof(payload) = 'object'", name="ck_approval_payload"),
+        CheckConstraint("length(digest) = 64", name="ck_approval_digest"),
+        CheckConstraint(
+            "status IN ('pending','approved','rejected','expired')", name="ck_approval_status"
+        ),
+        CheckConstraint("expires_at > created_at", name="ck_approval_expiry"),
+        CheckConstraint(
+            "(status IN ('approved','rejected') AND decision_request_id IS NOT NULL "
+            "AND decided_at IS NOT NULL) OR (status IN ('pending','expired') "
+            "AND decision_request_id IS NULL AND decided_at IS NULL)",
+            name="ck_approval_decision",
+        ),
+    )
+    session_id: Mapped[UUID] = mapped_column(primary_key=True)
+    project_id: Mapped[UUID]
+    plan_id: Mapped[UUID]
+    principal: Mapped[str] = mapped_column(String(100))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    digest: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_request_id: Mapped[UUID | None]

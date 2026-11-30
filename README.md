@@ -292,3 +292,11 @@ session with a project/session composite foreign key, request/plan JSON, context
 and accepted answer receipts. The [clarification walkthrough](docs/clarification.md)
 covers partial answers, duplicate retries, restart and follow-up context. Only required
 consumer scope and success criteria block the same session in `waiting_for_user`.
+
+### Approval request storage
+
+Migration `0011_approval_requests` adds `ApprovalRequest` / `approval_requests` with
+project/session and project/plan foreign keys, principal, exact payload/digest, status,
+expiry and decision receipt. The [approval walkthrough](docs/approvals.md) covers explicit
+decisions, expiry, replay and restart. The trusted local principal is not authentication.
+Approved proposals remain waiting; task execution follows in #54.
