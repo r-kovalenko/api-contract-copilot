@@ -52,6 +52,7 @@ class ApprovalView(BaseModel):
     expires_at: datetime
     decided_at: datetime | None
     decision_request_id: UUID | None
+    consumed_at: datetime | None
 
 
 class ApprovalState(BaseModel):

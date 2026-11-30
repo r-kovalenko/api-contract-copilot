@@ -321,6 +321,8 @@ class Clarification(Base):
 class ApprovalRequest(Base):
     __tablename__ = "approval_requests"
     __table_args__ = (
+        UniqueConstraint("project_id", "session_id", name="uq_approval_project_session"),
+        CheckConstraint("consumed_at IS NULL OR status = 'approved'", name="ck_approval_consumed"),
         ForeignKeyConstraint(
             ["project_id", "session_id"], ["sessions.project_id", "sessions.id"], ondelete="CASCADE"
         ),
@@ -353,3 +355,27 @@ class ApprovalRequest(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_request_id: Mapped[UUID | None]
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MigrationTask(Base):
+    __tablename__ = "migration_tasks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "session_id"],
+            ["approval_requests.project_id", "approval_requests.session_id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("session_id", name="uq_task_approval"),
+        UniqueConstraint("idempotency_key", name="uq_task_idempotency"),
+        CheckConstraint("jsonb_typeof(payload) = 'object'", name="ck_task_payload"),
+        CheckConstraint("length(digest) = 64", name="ck_task_digest"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    project_id: Mapped[UUID]
+    session_id: Mapped[UUID]
+    principal: Mapped[str] = mapped_column(String(100))
+    idempotency_key: Mapped[UUID]
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    digest: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
