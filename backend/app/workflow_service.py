@@ -9,7 +9,13 @@ from sqlalchemy.orm import Session
 from app.contracts import require_project
 from app.db import workflows as repository
 from app.db.analyses import get_analysis
-from app.db.models import ConversationSession, SessionMessage, WorkflowExecution, WorkflowState
+from app.db.models import (
+    Clarification,
+    ConversationSession,
+    SessionMessage,
+    WorkflowExecution,
+    WorkflowState,
+)
 from app.workflow_schemas import (
     MessageCreate,
     MessageView,
@@ -89,6 +95,15 @@ def transition(db: Session, project_id: UUID, session_id: UUID, data: Transition
     require_session(db, project_id, session_id, lock=True)
     if db.get(WorkflowExecution, session_id) is not None:
         raise HTTPException(409, "Managed execution requires its resume/pause/cancel endpoints")
+    clarification = db.get(Clarification, session_id)
+    if (
+        clarification is not None
+        and any(
+            not clarification.context.get(key) for key in ("consumer_scope", "success_criteria")
+        )
+        and data.status != "failed"
+    ):
+        raise HTTPException(409, "Required clarification must be answered before transitioning")
     row = repository.workflow(db, project_id, session_id)
     if row.revision != data.expected_revision:
         raise HTTPException(409, "Workflow changed; reload before submitting another transition")

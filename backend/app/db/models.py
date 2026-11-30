@@ -298,3 +298,20 @@ class MigrationPlanRecord(Base):
     analysis_id: Mapped[UUID]
     plan: Mapped[dict[str, Any]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Clarification(Base):
+    __tablename__ = "clarifications"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "session_id"], ["sessions.project_id", "sessions.id"], ondelete="CASCADE"
+        ),
+        CheckConstraint("jsonb_typeof(request) = 'object'", name="ck_clarification_request"),
+        CheckConstraint("jsonb_typeof(context) = 'object'", name="ck_clarification_context"),
+        CheckConstraint("jsonb_typeof(receipts) = 'array'", name="ck_clarification_receipts"),
+    )
+    session_id: Mapped[UUID] = mapped_column(primary_key=True)
+    project_id: Mapped[UUID]
+    request: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    receipts: Mapped[list[str]] = mapped_column(JSONB, default=list)

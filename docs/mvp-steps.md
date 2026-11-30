@@ -132,3 +132,10 @@ Generate a plan from a saved analysis, inspect ordered evidence references, test
 open questions and proposed task data, then reload the saved snapshot. See the
 [migration-plan walkthrough](migration-plans.md). Validate missing evidence and project
 isolation. No write tools or live providers execute; clarification resume follows in #52.
+
+## Step 52: Clarification and follow-up
+
+Start a broad request in a session, submit partial context, reload while waiting,
+then answer the remaining required question. The same session returns to running;
+optional follow-up notes are persisted without another wait. See the
+[clarification walkthrough](clarification.md). Answers never authorize execution.
