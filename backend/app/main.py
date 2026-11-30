@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.analyses import router as analyses_router
+from app.approvals import router as approvals_router
 from app.clarifications import router as clarification_router
 from app.comparisons import router as comparisons_router
 from app.contracts import router as contracts_router
@@ -20,6 +21,7 @@ from app.workflows import router as workflows_router
 app = FastAPI(title="API Contract Copilot", version="0.1.0")
 app.add_middleware(ProjectBodyLimit)
 app.include_router(router)
+app.include_router(approvals_router)
 app.include_router(clarification_router)
 app.include_router(execution_router)
 app.include_router(workflows_router)

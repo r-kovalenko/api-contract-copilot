@@ -139,3 +139,10 @@ Start a broad request in a session, submit partial context, reload while waiting
 then answer the remaining required question. The same session returns to running;
 optional follow-up notes are persisted without another wait. See the
 [clarification walkthrough](clarification.md). Answers never authorize execution.
+
+## Step 53: Exact proposals and explicit decisions
+
+Create a proposal from a saved migration plan, inspect its complete payload, and submit
+an explicit approve/reject with its digest and revision. Reload the persisted decision;
+test stale/expired requests and wrong principals. See the [approval walkthrough](approvals.md).
+This checkpoint records decisions only; it does not create migration tasks.
