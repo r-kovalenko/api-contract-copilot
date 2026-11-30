@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { WorkflowWorkspace } from './WorkflowWorkspace';
 import { getAnalysis, listAnalyses, type AnalysisReport, type AnalysisSummary } from './analyses';
 import { type Project } from './projects';
 import { Badge, Button, EmptyState, Feedback, PageHeader, Panel } from './ui';
@@ -16,6 +17,7 @@ const gapLabels: Record<string, string> = {
 };
 export function ReportWorkspace({ project, initialId, openComparison }: { project: Project; initialId: string | null; openComparison: () => void }) {
   const [selected, setSelected] = useState(initialId);
+  const [workflowOpen, setWorkflowOpen] = useState(false);
   const [report, setReport] = useState<AnalysisReport | null>(null);
   const [history, setHistory] = useState<AnalysisSummary[]>([]);
   const [offset, setOffset] = useState(0);
@@ -53,7 +55,7 @@ export function ReportWorkspace({ project, initialId, openComparison }: { projec
     </Panel>
     {loading && <Feedback>Loading report evidence…</Feedback>}
     {error && <><Feedback tone="error">{error}</Feedback><Button onClick={() => setRevision(value => value + 1)}>Retry report</Button></>}
-    {report ? <ReportDetails analysis={report} /> : !selected && <Panel><EmptyState title="Select a saved analysis">Open a run above, or start one from Comparison.</EmptyState></Panel>}
+    {report ? <><Panel><Button onClick={() => setWorkflowOpen(value => !value)}>{workflowOpen ? 'Hide migration workflow' : 'Open migration workflow'}</Button></Panel>{workflowOpen && <WorkflowWorkspace key={report.id} project={project.id} analysis={report.id} />}<ReportDetails analysis={report} /></> : !selected && <Panel><EmptyState title="Select a saved analysis">Open a run above, or start one from Comparison.</EmptyState></Panel>}
   </>;
 }
 

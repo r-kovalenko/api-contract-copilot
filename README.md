@@ -315,3 +315,10 @@ Migration `0013_session_events` adds per-project `EventCursor` counters and dura
 `SessionEvent` records with typed resource references. Events commit with application
 changes and support SSE replay by scope-bound cursor. See the [event transport guide](docs/events.md)
 for heartbeats, bounded connections, failures and reconnect behavior. React cards follow in #56.
+
+### Workflow review UI
+
+Saved impact reports now offer **Open migration workflow** for session conversations,
+advisory migration plans, tool activity, live events and exact task approval cards.
+The [UI walkthrough](docs/workflow-ui.md) covers explicit approve/reject, task creation,
+reload and reconnect behavior. Saved notes do not trigger automatic assistant replies.
