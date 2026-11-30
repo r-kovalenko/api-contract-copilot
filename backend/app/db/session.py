@@ -3,7 +3,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 
-from sqlalchemy import URL, Engine, create_engine, make_url
+from sqlalchemy import URL, Engine, create_engine, event, make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session
 
@@ -55,4 +55,8 @@ def get_engine() -> Engine:
 def session_scope(engine: Engine) -> Iterator[Session]:
     """Commit successful service work; roll back failed work and always close."""
     with Session(engine) as session, session.begin():
+        from app.db.event_log import capture, publish
+
+        event.listen(session, "before_flush", capture)
+        event.listen(session, "after_flush_postexec", publish)
         yield session

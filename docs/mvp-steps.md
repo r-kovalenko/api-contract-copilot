@@ -153,3 +153,9 @@ Approve an exact proposal, explicitly execute it, and reload the saved internal 
 Retry the original request and confirm the task ID stays the same. Concurrent requests
 and lost responses cannot create duplicates; failed transactions preserve retryability.
 See the [migration-task walkthrough](migration-tasks.md).
+
+## Step 55: Typed resumable event transport
+
+Subscribe to a project, analysis or session event stream. Save its last event ID,
+reconnect, and verify only subsequent committed events arrive. Failed/cancelled sessions
+emit a safe error event and terminal control frame. See the [SSE guide](events.md).

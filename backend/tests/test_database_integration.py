@@ -2356,3 +2356,124 @@ def test_task_principal_payload_expiry_and_cancel_guards(
     assert client.post(url, json=data | {"expected_revision": 3}).status_code == 409
     with session_scope(migrated) as db:
         assert db.scalars(select(MigrationTask)).all() == []
+
+
+def sse_records(text):
+    return [
+        json.loads(line[6:])
+        for line in text.splitlines()
+        if line.startswith("data: ") and '"project_id"' in line
+    ]
+
+
+def test_event_stream_session_reconnect_and_cancellation(workflow_client, migrated, monkeypatch):
+    from uuid import UUID
+
+    from app.event_stream import prefix
+
+    client, pid, base = workflow_client
+    monkeypatch.setattr("app.events.get_engine", lambda: migrated)
+    sid = client.post(base, json={"title": "Events"}).json()["id"]
+    url = f"{base}/{sid}"
+    message = {"request_id": str(uuid4()), "content": "<script>untrusted</script>"}
+    client.post(url + "/messages", json=message)
+    client.post(url + "/messages", json=message)
+    ended = client.post(
+        url + "/workflow/transitions",
+        json={"expected_revision": 0, "status": "failed", "reason": "Cancelled"},
+    )
+    assert ended.status_code == 200
+    response = client.get(url + "/events")
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["x-accel-buffering"] == "no"
+    records = sse_records(response.text)
+    assert [r["data"]["kind"] for r in records].count("message") == 1
+    assert any(r["data"]["kind"] == "error" for r in records)
+    assert "<script>" not in response.text
+    assert '"reason":"terminal"' in response.text
+    ids = [r["sequence"] for r in records]
+    assert ids == sorted(set(ids))
+    cursor = prefix(UUID(pid), session_id=UUID(sid)) + str(ids[1])
+    replay = client.get(url + "/events", headers={"Last-Event-ID": cursor})
+    assert [r["sequence"] for r in sse_records(replay.text)] == ids[2:]
+    assert client.get(url + "/events", params={"after": cursor}).text == replay.text
+    assert client.get(url + "/events", headers={"Last-Event-ID": "bad"}).status_code == 422
+    assert (
+        client.get(
+            url + "/events", params={"after": cursor}, headers={"Last-Event-ID": cursor + "0"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            url + "/events",
+            params={"after": prefix(UUID(pid), session_id=UUID(sid)) + "2147483647"},
+        ).status_code
+        == 422
+    )
+    other = client.post("/api/projects", json={"name": "Other"}).json()["id"]
+    assert client.get(url.replace(pid, other) + "/events").status_code == 404
+
+
+def test_analysis_events_and_principal_filter(approved_task_client, migrated, monkeypatch):
+    from uuid import UUID
+
+    from app.event_stream import batch
+
+    client, pid, sid, session, data = approved_task_client
+    approval = client.get(session + "/approval").json()
+    aid = UUID(approval["workflow"]["analysis_id"])
+    events, terminal = batch(migrated, UUID(pid), 0, "operator-a", analysis_id=aid)
+    kinds = {e.data.kind for e in events}
+    assert {"report", "source", "plan", "approval", "workflow"} <= kinds
+    filtered, _ = batch(migrated, UUID(pid), 0, "operator-b", analysis_id=aid)
+    assert all(e.data.kind != "approval" for e in filtered)
+    assert client.post(session + "/migration-task", json=data).status_code == 200
+    monkeypatch.setattr("app.events.get_engine", lambda: migrated)
+    streamed = client.get(session + "/events")
+    assert streamed.status_code == 200, streamed.text
+    assert any(r["data"]["kind"] == "task" for r in sse_records(streamed.text))
+    monkeypatch.setattr("app.event_stream.MAX_EVENTS", 2)
+    analysis = client.get(f"/api/projects/{pid}/analyses/{aid}/events")
+    assert [r["data"]["kind"] for r in sse_records(analysis.text)] == ["report", "source"]
+
+
+def test_events_atomic_rollback_concurrency_and_restart(workflow_client, migrated, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from uuid import UUID
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    from app.event_stream import batch
+
+    client, pid, base = workflow_client
+    sid = client.post(base, json={"title": "Atomic events"}).json()["id"]
+    url = f"{base}/{sid}"
+    before, _ = batch(migrated, UUID(pid), 0, "local", session_id=UUID(sid))
+
+    def fail(self):
+        raise OperationalError("private", {}, Exception("secret"))
+
+    message = {"request_id": str(uuid4()), "content": "Atomic"}
+    with monkeypatch.context() as scoped:
+        scoped.setattr(Session, "commit", fail)
+        assert client.post(url + "/messages", json=message).status_code == 503
+    after, _ = batch(migrated, UUID(pid), 0, "local", session_id=UUID(sid))
+    assert after == before
+
+    def submit(_):
+        with TestClient(app) as concurrent:
+            return concurrent.post(url + "/messages", json=message)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(submit, range(2)))
+    assert all(r.status_code == 200 for r in responses)
+    fresh = create_engine(migrated.url)
+    try:
+        events, _ = batch(fresh, UUID(pid), before[-1].sequence, "local", session_id=UUID(sid))
+        assert len(events) == 1 and events[0].data.kind == "message"
+    finally:
+        fresh.dispose()

@@ -308,3 +308,10 @@ approval FK, exact payload and digest, principal, timestamp and unique approval/
 keys. Approval consumption and workflow completion commit with the task. See the
 [execution walkthrough](docs/migration-tasks.md) for retries, expiry and restart recovery.
 This creates internal task records only; it does not write to GitHub or edit code.
+
+### Ordered event storage
+
+Migration `0013_session_events` adds per-project `EventCursor` counters and durable
+`SessionEvent` records with typed resource references. Events commit with application
+changes and support SSE replay by scope-bound cursor. See the [event transport guide](docs/events.md)
+for heartbeats, bounded connections, failures and reconnect behavior. React cards follow in #56.
