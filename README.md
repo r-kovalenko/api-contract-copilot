@@ -284,3 +284,11 @@ UUID ID, project/analysis composite foreign key, immutable plan JSONB and timest
 The [migration-plan walkthrough](docs/migration-plans.md) generates saved advisory steps,
 test checklists, open questions and task proposals from an impact analysis. Plans use
 offline evidence-bound templates and require review; no task or source-code writes execute.
+
+### Clarification storage
+
+Migration `0010_clarifications` stores one `Clarification` / `clarifications` row per
+session with a project/session composite foreign key, request/plan JSON, context JSON,
+and accepted answer receipts. The [clarification walkthrough](docs/clarification.md)
+covers partial answers, duplicate retries, restart and follow-up context. Only required
+consumer scope and success criteria block the same session in `waiting_for_user`.
