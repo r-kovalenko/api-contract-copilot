@@ -146,3 +146,10 @@ Create a proposal from a saved migration plan, inspect its complete payload, and
 an explicit approve/reject with its digest and revision. Reload the persisted decision;
 test stale/expired requests and wrong principals. See the [approval walkthrough](approvals.md).
 This checkpoint records decisions only; it does not create migration tasks.
+
+## Step 54: Execute approved internal tasks
+
+Approve an exact proposal, explicitly execute it, and reload the saved internal task.
+Retry the original request and confirm the task ID stays the same. Concurrent requests
+and lost responses cannot create duplicates; failed transactions preserve retryability.
+See the [migration-task walkthrough](migration-tasks.md).

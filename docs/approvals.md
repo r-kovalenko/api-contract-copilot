@@ -2,7 +2,7 @@
 
 This API-only checkpoint persists an exact task proposal from a saved migration plan,
 then records an explicit approve/reject decision. It **does not create a migration task**
-or execute a tool. Task execution and at-most-once effects are the next checkpoint (#54).
+or execute a tool. Explicit [internal task execution](migration-tasks.md) is a separate endpoint (#54).
 
 Apply `python -m alembic upgrade head`. Use a saved plan from the
 [migration-plan walkthrough](migration-plans.md). Create a session with its analysis ID,

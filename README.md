@@ -299,4 +299,12 @@ Migration `0011_approval_requests` adds `ApprovalRequest` / `approval_requests` 
 project/session and project/plan foreign keys, principal, exact payload/digest, status,
 expiry and decision receipt. The [approval walkthrough](docs/approvals.md) covers explicit
 decisions, expiry, replay and restart. The trusted local principal is not authentication.
-Approved proposals remain waiting; task execution follows in #54.
+Approved proposals remain waiting until explicit [task execution](docs/migration-tasks.md).
+
+### Internal migration task storage
+
+Migration `0012_migration_tasks` adds `MigrationTask` / `migration_tasks` with project/
+approval FK, exact payload and digest, principal, timestamp and unique approval/idempotency
+keys. Approval consumption and workflow completion commit with the task. See the
+[execution walkthrough](docs/migration-tasks.md) for retries, expiry and restart recovery.
+This creates internal task records only; it does not write to GitHub or edit code.

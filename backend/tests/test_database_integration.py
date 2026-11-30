@@ -2177,3 +2177,182 @@ def test_approval_concurrent_decisions_and_rollback(approval_client, migrated, m
         )
     assert sorted(r.status_code for r in results) == [200, 409]
     assert client.get(url).json()["workflow"]["revision"] == 2
+
+
+@pytest.fixture
+def approved_task_client(approval_client):
+    client, pid, sid, session, plan = approval_client
+    approval = client.post(
+        session + "/approval", json={"plan_id": plan["id"], "expected_revision": 0}
+    ).json()
+    decision = approval_decision(approval)
+    approved = client.post(session + "/approval/decision", json=decision)
+    assert approved.status_code == 200, approved.text
+    data = {
+        "digest": approved.json()["approval"]["digest"],
+        "expected_revision": approved.json()["workflow"]["revision"],
+    }
+    return client, pid, sid, session, data
+
+
+def test_task_execution_replay_restart_and_exact_payload(
+    approved_task_client, migrated, monkeypatch
+):
+    from sqlalchemy import create_engine
+
+    from app.db.models import MigrationTask
+
+    client, pid, sid, session, data = approved_task_client
+    url = session + "/migration-task"
+    before = client.get(session + "/approval").json()
+    created = client.post(url, json=data)
+    assert created.status_code == 200, created.text
+    saved = created.json()
+    assert saved["task"]["payload"] == before["approval"]["payload"]
+    assert saved["task"]["idempotency_key"] == sid
+    assert saved["workflow"]["status"] == "completed"
+    consumed = client.get(session + "/approval").json()
+    assert consumed["approval"]["consumed_at"] == saved["task"]["created_at"]
+    assert client.post(url, json=data).json() == saved
+    fresh = create_engine(migrated.url)
+    try:
+        monkeypatch.setattr("app.projects.get_engine", lambda: fresh)
+        with TestClient(app) as restarted:
+            assert restarted.get(url).json() == saved
+            assert restarted.post(url, json=data).json() == saved
+    finally:
+        fresh.dispose()
+    with session_scope(migrated) as db:
+        assert len(db.scalars(select(MigrationTask)).all()) == 1
+
+
+def test_task_execution_concurrent_requests_create_one(approved_task_client, migrated):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.db.models import MigrationTask
+
+    client, pid, sid, session, data = approved_task_client
+
+    def execute(_):
+        with TestClient(app) as concurrent:
+            return concurrent.post(session + "/migration-task", json=data)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(execute, range(2)))
+    assert [r.status_code for r in responses] == [200, 200]
+    assert responses[0].json() == responses[1].json()
+    with session_scope(migrated) as db:
+        assert len(db.scalars(select(MigrationTask)).all()) == 1
+
+
+@pytest.mark.parametrize("failure", ["after_insert", "before_commit", "lost_response"])
+def test_task_execution_failure_atomicity(approved_task_client, migrated, monkeypatch, failure):
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    from app import task_service
+    from app.db.models import MigrationTask
+
+    client, pid, sid, session, data = approved_task_client
+    original_insert = task_service.insert_task
+    original_commit = Session.commit
+
+    def fail_insert(*args, **kwargs):
+        original_insert(*args, **kwargs)
+        raise OperationalError("private", {}, Exception("secret"))
+
+    def fail_commit(self):
+        if failure == "lost_response":
+            original_commit(self)
+        raise OperationalError("private", {}, Exception("secret"))
+
+    with monkeypatch.context() as scoped:
+        if failure == "after_insert":
+            scoped.setattr(task_service, "insert_task", fail_insert)
+        else:
+            scoped.setattr(Session, "commit", fail_commit)
+        response = client.post(session + "/migration-task", json=data)
+        assert response.status_code == 503 and "secret" not in response.text
+    approval = client.get(session + "/approval").json()
+    with session_scope(migrated) as db:
+        count = len(db.scalars(select(MigrationTask)).all())
+    if failure == "lost_response":
+        assert count == 1 and approval["approval"]["consumed_at"]
+        assert approval["workflow"]["status"] == "completed"
+    else:
+        assert count == 0 and approval["approval"]["consumed_at"] is None
+        assert approval["workflow"]["status"] == "waiting_for_approval"
+    recovered = client.post(session + "/migration-task", json=data)
+    assert recovered.status_code == 200, recovered.text
+    with session_scope(migrated) as db:
+        assert len(db.scalars(select(MigrationTask)).all()) == 1
+
+
+def test_task_rejects_unapproved_and_rejected(approval_client, migrated):
+    from app.db.models import MigrationTask
+
+    client, pid, sid, session, plan = approval_client
+    url = session + "/migration-task"
+    assert client.get(url).status_code == 404
+    assert client.post(url, json={"digest": "a" * 64, "expected_revision": 0}).status_code == 404
+    proposal = client.post(
+        session + "/approval", json={"plan_id": plan["id"], "expected_revision": 0}
+    ).json()
+    data = {"digest": proposal["approval"]["digest"], "expected_revision": 1}
+    assert client.post(url, json=data).status_code == 409
+    rejected = client.post(
+        session + "/approval/decision", json=approval_decision(proposal, "reject")
+    ).json()
+    assert (
+        client.post(
+            url, json=data | {"expected_revision": rejected["workflow"]["revision"]}
+        ).status_code
+        == 409
+    )
+    with session_scope(migrated) as db:
+        assert db.scalars(select(MigrationTask)).all() == []
+
+
+def test_task_principal_payload_expiry_and_cancel_guards(
+    approved_task_client, migrated, monkeypatch
+):
+    from datetime import UTC, datetime, timedelta
+    from uuid import UUID
+
+    from app.db.models import ApprovalRequest, MigrationTask
+
+    client, pid, sid, session, data = approved_task_client
+    url = session + "/migration-task"
+    assert client.post(url, json=data | {"digest": "0" * 64}).status_code == 409
+    assert client.post(url, json=data | {"expected_revision": 0}).status_code == 409
+    assert client.post(url, json=data | {"payload": {}}).status_code == 422
+    assert client.post(url, content=b"x" * 16385).status_code == 413
+    other = client.post("/api/projects", json={"name": "Other"}).json()["id"]
+    assert client.post(url.replace(pid, other), json=data).status_code == 404
+    monkeypatch.setenv("COPILOT_LOCAL_PRINCIPAL", "operator-b")
+    assert client.post(url, json=data).status_code == 404
+    assert client.get(url).status_code == 404
+    monkeypatch.setenv("COPILOT_LOCAL_PRINCIPAL", "operator-a")
+    with session_scope(migrated) as db:
+        row = db.get(ApprovalRequest, UUID(sid))
+        row.created_at = datetime.now(UTC) - timedelta(minutes=17)
+        row.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    assert client.post(url, json=data).status_code == 409
+    with session_scope(migrated) as db:
+        row = db.get(ApprovalRequest, UUID(sid))
+        row.expires_at = datetime.now(UTC) + timedelta(minutes=1)
+        original_payload = row.payload
+        row.payload = row.payload | {"task": row.payload["task"] | {"title": "Altered"}}
+    assert client.post(url, json=data).status_code == 409
+    with session_scope(migrated) as db:
+        db.get(ApprovalRequest, UUID(sid)).payload = original_payload
+    assert (
+        client.post(
+            session + "/workflow/transitions",
+            json={"expected_revision": 2, "status": "failed", "reason": "Cancel"},
+        ).status_code
+        == 200
+    )
+    assert client.post(url, json=data | {"expected_revision": 3}).status_code == 409
+    with session_scope(migrated) as db:
+        assert db.scalars(select(MigrationTask)).all() == []

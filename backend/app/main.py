@@ -16,11 +16,13 @@ from app.migration_plans import router as migration_plans_router
 from app.orchestration_api import router as execution_router
 from app.projects import router
 from app.request_limits import ProjectBodyLimit
+from app.tasks import router as tasks_router
 from app.workflows import router as workflows_router
 
 app = FastAPI(title="API Contract Copilot", version="0.1.0")
 app.add_middleware(ProjectBodyLimit)
 app.include_router(router)
+app.include_router(tasks_router)
 app.include_router(approvals_router)
 app.include_router(clarification_router)
 app.include_router(execution_router)
