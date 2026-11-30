@@ -11,6 +11,7 @@ from app.db.readiness import database_ready
 from app.db.session import get_engine
 from app.documents import router as documents_router
 from app.embeddings import router as embeddings_router
+from app.events import router as events_router
 from app.knowledge_api import router as knowledge_router
 from app.migration_plans import router as migration_plans_router
 from app.orchestration_api import router as execution_router
@@ -22,6 +23,7 @@ from app.workflows import router as workflows_router
 app = FastAPI(title="API Contract Copilot", version="0.1.0")
 app.add_middleware(ProjectBodyLimit)
 app.include_router(router)
+app.include_router(events_router)
 app.include_router(tasks_router)
 app.include_router(approvals_router)
 app.include_router(clarification_router)

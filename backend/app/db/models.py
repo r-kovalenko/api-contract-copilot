@@ -379,3 +379,37 @@ class MigrationTask(Base):
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     digest: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EventCursor(Base):
+    __tablename__ = "event_cursors"
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    sequence: Mapped[int] = mapped_column(Integer)
+
+
+class SessionEvent(Base):
+    __tablename__ = "session_events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["project_id", "session_id"], ["sessions.project_id", "sessions.id"], ondelete="CASCADE"
+        ),
+        ForeignKeyConstraint(
+            ["project_id", "analysis_id"],
+            ["analysis_runs.project_id", "analysis_runs.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("sequence > 0", name="ck_event_sequence"),
+        CheckConstraint("jsonb_typeof(data) = 'object'", name="ck_event_data"),
+        CheckConstraint("session_id IS NOT NULL OR analysis_id IS NOT NULL", name="ck_event_scope"),
+    )
+    project_id: Mapped[UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    sequence: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[UUID | None]
+    analysis_id: Mapped[UUID | None]
+    principal: Mapped[str | None] = mapped_column(String(100))
+    data: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
