@@ -98,6 +98,30 @@ test('upload JSON and YAML, reject duplicates, reload and choose project-scoped 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
     await page.screenshot({ path: `test-results/impact-report-live-${width}.png`, fullPage: true });
   }
+  await page.getByRole('button', { name: 'Open migration workflow' }).click();
+  await page.getByRole('button', { name: 'Start review session' }).click();
+  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
+  await page.getByLabel('Message', { exact: true }).fill('<img src=x onerror=alert(1)>');
+  await page.getByRole('button', { name: 'Save message' }).click();
+  await expect(page.getByRole('region', { name: 'Conversation' })).toContainText('<img src=x onerror=alert(1)>');
+  await expect(page.locator('.workflow-workspace img')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Generate migration plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Prepare task proposal' }).click();
+  const approvalCard = page.getByRole('region', { name: 'Task approval' });
+  await expect(approvalCard.getByRole('button', { name: 'Approve proposal' })).toBeDisabled();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+    await page.screenshot({ path: `test-results/workflow-approval-${width}.png`, fullPage: true });
+  }
+  await approvalCard.getByRole('checkbox').check();
+  await approvalCard.getByRole('button', { name: 'Approve proposal' }).click();
+  await expect(approvalCard.getByText('approved', { exact: true })).toBeVisible();
+  await approvalCard.getByRole('button', { name: 'Create approved internal task' }).click();
+  await expect(approvalCard.getByText(/Internal task saved/)).toBeVisible();
+  const taskReceipt = await approvalCard.getByText(/Internal task saved/).textContent();
+  await page.getByRole('button', { name: 'Reload workflow' }).click();
+  await expect(approvalCard.getByText(taskReceipt!, { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: /Upload walkthrough/ }).click();
   await page.getByRole('button', { name: 'Comparison', exact: true }).click();

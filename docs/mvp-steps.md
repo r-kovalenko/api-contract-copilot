@@ -159,3 +159,10 @@ See the [migration-task walkthrough](migration-tasks.md).
 Subscribe to a project, analysis or session event stream. Save its last event ID,
 reconnect, and verify only subsequent committed events arrive. Failed/cancelled sessions
 emit a safe error event and terminal control frame. See the [SSE guide](events.md).
+
+## Step 56: Trusted workflow cards
+
+Open a saved impact report's migration workflow, create/reopen a session, save a note,
+generate a plan and explicitly review/approve or reject its exact task proposal.
+Create the approved internal task and reload its saved receipt. The browser walkthrough
+checks desktop/mobile layout; see the [workflow UI guide](workflow-ui.md).
