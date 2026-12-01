@@ -94,6 +94,78 @@ def test_contract_upload_versions_isolation_and_failures(migrated, monkeypatch):
         assert len(session.scalars(select(ApiContract)).all()) == 3
 
 
+def test_mcp_saved_reads_and_isolation(comparison_client, migrated):
+    import asyncio
+    from uuid import UUID
+
+    from test_mcp_server import connected
+
+    from app.mcp_server import create_server
+
+    client, pid, pair = comparison_client
+    created = client.post(f"/api/projects/{pid}/comparisons", json=pair)
+    assert created.status_code == 201, created.text
+    comparison = created.json()
+    change = comparison["result"]["changes"][0]
+    other = client.post("/api/projects", json={"name": "Other MCP scope"}).json()["id"]
+    spec = {"openapi": "3.1.0", "info": {"title": "Other", "version": "1"}, "paths": {}}
+    foreign = client.post(f"/api/projects/{other}/contracts?version=other", json=spec).json()
+
+    async def scenario():
+        async with connected(create_server(UUID(pid), migrated)) as session:
+            result = await session.call_tool("list_contract_versions", {"project_id": pid})
+            assert len(result.structured_content["data"]) == 2
+            assert all("specification" not in row for row in result.structured_content["data"])
+            result = await session.call_tool(
+                "get_contract", {"project_id": pid, "contract_id": pair["baseline_id"]}
+            )
+            assert (
+                result.structured_content["data"]
+                == client.get(f"/api/projects/{pid}/contracts/{pair['baseline_id']}").json()
+            )
+            arguments = {
+                "project_id": pid,
+                "comparison_id": comparison["id"],
+                "change_id": change["id"],
+            }
+            result = await session.call_tool("get_change_details", arguments)
+            assert result.structured_content["data"] == change
+            for name, args in [
+                ("get_contract", {"project_id": pid, "contract_id": str(uuid4())}),
+                ("get_contract", {"project_id": pid, "contract_id": foreign["id"]}),
+                ("get_change_details", arguments | {"comparison_id": str(uuid4())}),
+                ("get_change_details", arguments | {"change_id": "0" * 64}),
+            ]:
+                result = await session.call_tool(name, args)
+                assert result.is_error
+                assert result.structured_content == {"error": {"code": "not_found"}}
+        async with connected(create_server(UUID(other), migrated)) as session:
+            result = await session.call_tool(
+                "get_change_details", arguments | {"project_id": other}
+            )
+            assert result.structured_content == {"error": {"code": "not_found"}}
+
+    asyncio.run(scenario())
+    assert len(client.get(f"/api/projects/{pid}/contracts").json()) == 2
+    assert len(client.get(f"/api/projects/{pid}/comparisons").json()) == 1
+
+
+def test_mcp_database_enforces_read_only(migrated, monkeypatch):
+    from app import mcp_server
+
+    def accidental_write(project_id, session, offset, limit):
+        session.add(Project(name="Must not persist"))
+        session.flush()
+        return []
+
+    monkeypatch.setattr(mcp_server.contracts, "versions", accidental_write)
+    pid = uuid4()
+    result = mcp_server.read_tool(migrated, pid, "list_contract_versions", {"project_id": pid})
+    assert result.structured_content == {"error": {"code": "storage_unavailable"}}
+    with migrated.connect() as connection:
+        assert connection.scalar(text("SELECT count(*) FROM projects")) == 0
+
+
 def test_simultaneous_duplicate_uploads_are_atomic(migrated, monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
 

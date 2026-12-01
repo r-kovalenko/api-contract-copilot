@@ -12,7 +12,11 @@ annotated-types==0.8.0
     # via pydantic
 anyio==4.16.0
     # via
+    #   fastapi
     #   httpx
+    #   httpx2
+    #   mcp
+    #   sse-starlette
     #   starlette
 attrs==26.1.0
     # via
@@ -23,30 +27,41 @@ certifi==2026.10.23
     # via
     #   httpcore
     #   httpx
+cffi==2.1.1
+    # via cryptography
 click==8.5.1
     # via uvicorn
 colorama==0.4.6
     # via pytest
 coverage==7.17.3
     # via pytest-cov
+cryptography==50.0.2
+    # via pyjwt
 fastapi==0.165.0
     # via api-contract-copilot (backend/pyproject.toml)
 h11==0.16.0
     # via
     #   httpcore
+    #   httpcore2
     #   uvicorn
 httpcore==1.0.9
     # via httpx
+httpcore2==2.17.0
+    # via httpx2
 httpx==0.28.1
     # via api-contract-copilot (backend/pyproject.toml)
+httpx2==2.17.0
+    # via mcp
 idna==3.20
     # via
     #   anyio
     #   httpx
+    #   httpx2
 iniconfig==2.3.1
     # via pytest
 jsonschema==4.26.0
     # via
+    #   mcp
     #   openapi-schema-validator
     #   openapi-spec-validator
 jsonschema-path==0.5.0
@@ -63,12 +78,18 @@ mako==1.4.3
     # via alembic
 markupsafe==3.0.4
     # via mako
+mcp==2.3.0
+    # via api-contract-copilot (backend/pyproject.toml)
+mcp-types==2.3.0
+    # via mcp
 openapi-schema-validator==0.9.0
     # via openapi-spec-validator
 openapi-spec-validator==0.9.0
     # via api-contract-copilot (backend/pyproject.toml)
 opentelemetry-api==1.45.2
-    # via fastapi
+    # via
+    #   fastapi
+    #   mcp
 packaging==26.3
     # via pytest
 pathable==0.6.0
@@ -81,9 +102,13 @@ psycopg==3.3.9
     # via api-contract-copilot (backend/pyproject.toml)
 psycopg-binary==3.3.9
     # via psycopg
+pycparser==3.12
+    # via cffi
 pydantic==2.14.4
     # via
     #   fastapi
+    #   mcp
+    #   mcp-types
     #   openapi-schema-validator
     #   openapi-spec-validator
     #   pydantic-settings
@@ -95,6 +120,8 @@ pydantic-settings==2.16.3
     #   openapi-spec-validator
 pygments==2.21.0
     # via pytest
+pyjwt==2.15.1
+    # via mcp
 pytest==9.2.0
     # via
     #   api-contract-copilot (backend/pyproject.toml)
@@ -103,6 +130,10 @@ pytest-cov==7.1.0
     # via api-contract-copilot (backend/pyproject.toml)
 python-dotenv==1.2.4
     # via pydantic-settings
+python-multipart==0.0.34
+    # via mcp
+pywin32==312 ; sys_platform == "win32"
+    # via mcp
 pyyaml==6.0.3
     # via
     #   api-contract-copilot (backend/pyproject.toml)
@@ -127,13 +158,25 @@ sqlalchemy==2.1.9
     # via
     #   alembic
     #   api-contract-copilot (backend/pyproject.toml)
+sse-starlette==3.7.1
+    # via mcp
 starlette==1.10.0
-    # via fastapi
+    # via
+    #   fastapi
+    #   mcp
+    #   sse-starlette
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
 typing-extensions==4.16.0
     # via
     #   alembic
     #   anyio
     #   fastapi
+    #   httpx2
+    #   mcp
+    #   mcp-types
     #   opentelemetry-api
     #   psycopg
     #   pydantic
@@ -146,9 +189,12 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
     # via
     #   fastapi
+    #   mcp
     #   pydantic
     #   pydantic-settings
 tzdata==2026.6
     # via psycopg
 uvicorn==0.54.0
-    # via api-contract-copilot (backend/pyproject.toml)
+    # via
+    #   api-contract-copilot (backend/pyproject.toml)
+    #   mcp
