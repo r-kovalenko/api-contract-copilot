@@ -17,8 +17,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app import comparisons, contracts
-from app.comparison import ContractChange
+from app.comparison import ComparisonError, ComparisonResult, ContractChange, compare_contracts
 from app.db.session import get_engine
+from app.knowledge import KnowledgeError, KnowledgeSearch
+from app.knowledge_schemas import KnowledgeRequest, KnowledgeResult
 
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_REQUEST_BYTES = 16 * 1024
@@ -43,6 +45,31 @@ class ChangeInput(ProjectInput):
     change_id: Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
+class CompareInput(ProjectInput):
+    baseline_id: UUID
+    candidate_id: UUID
+
+
+class SearchInput(KnowledgeRequest):
+    project_id: UUID
+    limit: Annotated[int, Field(strict=True, ge=1, le=20)] = 5
+
+
+class TransientComparison(BaseModel):
+    project_id: UUID
+    baseline_id: UUID
+    candidate_id: UUID
+    result: ComparisonResult
+
+
+class CompareOutput(BaseModel):
+    data: TransientComparison
+
+
+class SearchOutput(BaseModel):
+    data: KnowledgeResult
+
+
 class ContractOutput(BaseModel):
     data: contracts.ContractDetail
 
@@ -59,7 +86,46 @@ TOOLS = {
     "get_contract": (ContractInput, ContractOutput, "Read one saved OpenAPI contract version."),
     "list_contract_versions": (VersionsInput, VersionsOutput, "List saved version metadata."),
     "get_change_details": (ChangeInput, ChangeOutput, "Read one saved deterministic change."),
+    "compare_contracts": (
+        CompareInput,
+        CompareOutput,
+        "Compare two saved versions with pinned oasdiff; return a transient result without saving.",
+    ),
+    "search_api_docs": (
+        SearchInput,
+        SearchOutput,
+        "Search saved project/version documentation with citation provenance; never fetch URLs.",
+    ),
 }
+
+
+def read_value(engine: Engine, request: ProjectInput | SearchInput):
+    if isinstance(request, SearchInput):
+        query = KnowledgeRequest.model_validate(request.model_dump(exclude={"project_id"}))
+        try:
+            return KnowledgeSearch(engine, request.project_id, read_only=True).search(query)
+        except ValueError:
+            raise KnowledgeError("knowledge_unavailable") from None
+    with Session(engine, autoflush=False) as session, session.begin():
+        session.execute(text("SET TRANSACTION READ ONLY"))
+        if isinstance(request, ContractInput):
+            return contracts.detail(request.project_id, request.contract_id, session)
+        if isinstance(request, VersionsInput):
+            return contracts.versions(request.project_id, session, request.offset, request.limit)
+        if isinstance(request, CompareInput):
+            baseline = contracts.detail(request.project_id, request.baseline_id, session)
+            candidate = contracts.detail(request.project_id, request.candidate_id, session)
+        else:
+            return comparisons.selected_change(
+                request.project_id, request.comparison_id, request.change_id, session
+            )
+    # Release the database connection before the bounded subprocess runs.
+    return TransientComparison(
+        project_id=request.project_id,
+        baseline_id=request.baseline_id,
+        candidate_id=request.candidate_id,
+        result=compare_contracts(baseline.specification, candidate.specification),
+    )
 
 
 def failure(code: str) -> types.CallToolResult:
@@ -85,26 +151,22 @@ def read_tool(
         return failure("invalid_arguments")
     if request.project_id != project_id:
         return failure("project_not_allowed")
+    if isinstance(request, CompareInput) and request.baseline_id == request.candidate_id:
+        return failure("invalid_arguments")
     try:
-        with Session(engine, autoflush=False) as session, session.begin():
-            session.execute(text("SET TRANSACTION READ ONLY"))
-            if isinstance(request, ContractInput):
-                value = contracts.detail(request.project_id, request.contract_id, session)
-            elif isinstance(request, VersionsInput):
-                value = contracts.versions(
-                    request.project_id, session, request.offset, request.limit
-                )
-            else:
-                value = comparisons.selected_change(
-                    request.project_id, request.comparison_id, request.change_id, session
-                )
-            payload = output_type(data=value).model_dump(mode="json")
+        payload = output_type(data=read_value(engine, request)).model_dump(mode="json")
     except HTTPException:
         return failure("not_found")
     except SQLAlchemyError:
         return failure("storage_unavailable")
     except ValidationError:
         return failure("invalid_stored_data")
+    except ComparisonError as error:
+        return failure(
+            error.code if error.code in {"timeout", "busy"} else "comparison_unavailable"
+        )
+    except KnowledgeError as error:
+        return failure("not_found" if error.code == "unknown_project" else "knowledge_unavailable")
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     result = types.CallToolResult(
         content=[types.TextContent(type="text", text=encoded)], structured_content=payload

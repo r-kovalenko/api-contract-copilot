@@ -24,15 +24,23 @@ class KnowledgeSearch:
     """Host selects an authorized project; tool arguments cannot override it."""
 
     def __init__(
-        self, engine: Engine, project_id: UUID, embedding_provider: EmbeddingProvider | None = None
+        self,
+        engine: Engine,
+        project_id: UUID,
+        embedding_provider: EmbeddingProvider | None = None,
+        *,
+        read_only: bool = False,
     ):
         self.engine = engine
         self.project_id = project_id
         self.embedding_provider = embedding_provider
+        self.read_only = read_only
 
     def search(self, request: KnowledgeRequest) -> KnowledgeResult:
         try:
             with session_scope(self.engine) as session:
+                if self.read_only:
+                    session.execute(text("SET TRANSACTION READ ONLY"))
                 if request.mode == "hybrid":
                     session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
                 if get_project(session, self.project_id) is None:
