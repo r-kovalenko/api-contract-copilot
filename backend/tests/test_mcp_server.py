@@ -79,6 +79,13 @@ def test_protocol_schemas_reads_scoping_and_validation(monkeypatch, reads):
         async with connected(mcp.create_server(project_id, object())) as client:
             listed = await client.list_tools()
             assert {t.name for t in listed.tools} == set(mcp.TOOLS)
+            assert set(mcp.TOOLS) == {
+                "get_contract",
+                "list_contract_versions",
+                "get_change_details",
+                "compare_contracts",
+                "search_api_docs",
+            }
             for tool in listed.tools:
                 assert tool.input_schema["additionalProperties"] is False
                 assert tool.annotations.read_only_hint is True
@@ -198,7 +205,8 @@ def test_stdio_process_handshake_and_allowlist():
             },
         )
         async with stdio_client(parameters) as streams:
-            async with ClientSession(*streams, read_timeout_seconds=10) as client:
+            # Includes cold Python/SDK imports on Windows; engine timeout is tested separately.
+            async with ClientSession(*streams, read_timeout_seconds=30) as client:
                 await client.initialize()
                 assert {tool.name for tool in (await client.list_tools()).tools} == set(mcp.TOOLS)
                 result = await client.call_tool("execute_action", {})
@@ -237,3 +245,134 @@ def test_concurrent_calls_are_rejected_without_queueing(monkeypatch):
             assert third.structured_content == {"error": {"code": "not_found"}}
 
     asyncio.run(scenario())
+
+
+def test_new_tools_validate_before_accessing_storage():
+    pid, baseline, candidate = str(uuid4()), str(uuid4()), str(uuid4())
+
+    async def scenario():
+        from uuid import UUID
+
+        async with connected(mcp.create_server(UUID(pid), object())) as client:
+            for name, args, code in [
+                (
+                    "compare_contracts",
+                    {"project_id": pid, "baseline_id": baseline, "candidate_id": baseline},
+                    "invalid_arguments",
+                ),
+                (
+                    "compare_contracts",
+                    {
+                        "project_id": pid,
+                        "baseline_id": baseline,
+                        "candidate_id": candidate,
+                        "command": "execute",
+                    },
+                    "invalid_arguments",
+                ),
+                (
+                    "compare_contracts",
+                    {
+                        "project_id": str(uuid4()),
+                        "baseline_id": baseline,
+                        "candidate_id": candidate,
+                    },
+                    "project_not_allowed",
+                ),
+                (
+                    "search_api_docs",
+                    {"project_id": pid, "query": "x", "api_version": "v2", "limit": 21},
+                    "invalid_arguments",
+                ),
+                (
+                    "search_api_docs",
+                    {"project_id": pid, "query": " ", "api_version": "v2"},
+                    "invalid_arguments",
+                ),
+                (
+                    "search_api_docs",
+                    {
+                        "project_id": pid,
+                        "query": "x",
+                        "api_version": "v2",
+                        "url": "https://untrusted.example",
+                    },
+                    "invalid_arguments",
+                ),
+                (
+                    "search_api_docs",
+                    {"project_id": str(uuid4()), "query": "x", "api_version": "v2"},
+                    "project_not_allowed",
+                ),
+            ]:
+                result = await client.call_tool(name, args)
+                assert result.is_error
+                assert result.structured_content == {"error": {"code": code}}
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "exception,code",
+    [
+        (mcp.ComparisonError("timeout"), "timeout"),
+        (mcp.ComparisonError("secret executable output"), "comparison_unavailable"),
+        (mcp.KnowledgeError("secret storage message"), "knowledge_unavailable"),
+        (mcp.KnowledgeError("unknown_project"), "not_found"),
+    ],
+)
+def test_new_tool_errors_are_structured_and_sanitized(monkeypatch, exception, code):
+    pid = uuid4()
+
+    def failed(*args):
+        raise exception
+
+    monkeypatch.setattr(mcp, "read_value", failed)
+
+    async def scenario():
+        async with connected(mcp.create_server(pid, object())) as client:
+            result = await client.call_tool(
+                "search_api_docs", {"project_id": str(pid), "query": "rename", "api_version": "v2"}
+            )
+            assert result.is_error
+            assert result.structured_content == {"error": {"code": code}}
+
+    asyncio.run(scenario())
+
+
+def test_comparison_timeout_uses_existing_engine_boundary(monkeypatch, reads):
+    pid, baseline, candidate = uuid4(), uuid4(), uuid4()
+    fetched = []
+
+    def detail(project, contract, session):
+        fetched.append((project, contract))
+        return mcp.contracts.ContractDetail(
+            id=contract,
+            project_id=project,
+            version="v1",
+            openapi_version="3.1.0",
+            source_name=None,
+            created_at=datetime.now(UTC),
+            specification={"synthetic": str(contract)},
+        )
+
+    def timeout(old, new):
+        assert old == {"synthetic": str(baseline)}
+        assert new == {"synthetic": str(candidate)}
+        raise mcp.ComparisonError("timeout")
+
+    monkeypatch.setattr(mcp.contracts, "detail", detail)
+    monkeypatch.setattr(mcp, "compare_contracts", timeout)
+    result = mcp.read_tool(
+        object(),
+        pid,
+        "compare_contracts",
+        {
+            "project_id": pid,
+            "baseline_id": baseline,
+            "candidate_id": candidate,
+        },
+    )
+    assert result.structured_content == {"error": {"code": "timeout"}}
+    assert fetched == [(pid, baseline), (pid, candidate)]
+    assert reads == ["SET TRANSACTION READ ONLY"]
