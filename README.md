@@ -12,6 +12,8 @@ AWS learning: the [infrastructure foundation guide](docs/aws-foundation.md) cove
 Terraform validation, GitHub OIDC, private ECR repositories, budget alerts, cost
 estimation and teardown. This prepares staging infrastructure; it does not deploy
 the application or provision resources from CI.
+The next [Terraform state-storage checkpoint](docs/aws-state.md) adds private,
+versioned S3 state, locking, scoped access and migration/recovery instructions.
 
 | Repository | Responsibility |
 | --- | --- |

@@ -1,0 +1,7 @@
+# Copy to backend.local.hcl (ignored). Match state-bootstrap outputs exactly.
+bucket              = "copilot-tfstate-123456789012-us-east-1"
+key                 = "staging/foundation/terraform.tfstate"
+region              = "us-east-1"
+allowed_account_ids = ["123456789012"]
+encrypt             = true
+use_lockfile        = true

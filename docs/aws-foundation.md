@@ -126,10 +126,11 @@ are ignored; never upload them as CI artifacts, attach them to PRs, or print the
 in shared logs. Keep an encrypted state backup after each apply. Losing state does
 not remove resources: recover it or import resources before any further apply.
 
-Before collaborative or automated Terraform applies, add a separately bootstrapped
-S3 backend with encryption, versioning, public-access blocking, least-privilege
-access and state locking. Review `terraform init -migrate-state` before migration.
-The image-publishing role must not gain state or infrastructure-administration access.
+The [state-storage checkpoint](aws-state.md) provides a separate S3 bootstrap with
+encryption, versioning, public-access blocking, scoped access and locking. Follow
+its migration/recovery procedure before collaborative applies. Automated applies
+still require a tracked backend and initialization checks. The image-publishing
+role must not gain state or infrastructure-administration access.
 
 ## Cost estimate and limits
 
