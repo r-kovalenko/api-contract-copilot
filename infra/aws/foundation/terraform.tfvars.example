@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (ignored). Replace every example before planning.
+aws_account_id     = "123456789012"
+aws_region         = "us-east-1"
+monthly_budget_usd = 10
+budget_email       = "owner@example.com"
+
+# If GitHub OIDC already exists in the account, reuse it instead of creating it:
+# existing_github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"

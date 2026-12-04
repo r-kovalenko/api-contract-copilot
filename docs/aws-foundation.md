@@ -1,0 +1,182 @@
+# AWS infrastructure foundation
+
+This checkpoint prepares Terraform for one staging learning environment. It creates
+two private ECR repositories (backend/frontend), a GitHub OIDC provider or reference
+to an existing one, a narrowly scoped image-publishing role, and a monthly cost
+budget with email alerts. Creating the PR or running CI creates **no AWS resources**.
+
+AWS is the selected learning platform. This is partial delivery toward [#65](https://github.com/r-kovalenko/api-contract-copilot/issues/65),
+not completion of deployment [#66](https://github.com/r-kovalenko/api-contract-copilot/issues/66).
+Account, region, approved spending ceiling and alert recipient remain owner inputs.
+The example 10 USD threshold is illustrative, not an approved budget.
+
+## Architecture and next checkpoint
+
+```text
+Now:   reviewed local Terraform -> ECR + IAM/OIDC + AWS Budgets
+Later: protected GitHub staging job -> OIDC -> publish verified images to ECR
+       ECS/Fargate -> private RDS PostgreSQL
+       runtime secrets -> Secrets Manager; logs/alarms -> CloudWatch
+```
+
+The publishing role cannot provision infrastructure, change IAM, read secrets,
+deploy ECS tasks, or delete images. Its only wildcard resource is the ECR login
+token action, which AWS does not support scoping to a repository. Image permissions
+are restricted to the two exact account/region/repository ARNs. No repository
+policies grant cross-account access. ECR uses AES256 encryption, immutable tags,
+basic scan-on-push and no forced deletion of nonempty repositories. Only untagged
+images older than seven days expire; tagged releases remain available for rollback
+and require deliberate cleanup as storage grows. A scan request alone is not a
+deployment vulnerability gate; #66 must inspect findings before deployment.
+
+The later hosting PR must specify TLS, authenticated single-user access, networking,
+RDS backups/restore, migrations and rollback. The current unauthenticated preview
+must not be exposed publicly. Provisioning ECS, RDS, ALB, NAT, runtime secrets or S3
+is outside this foundation. Provider/consumer MCP hosting follows their transport
+implementation. Existing GHCR CI publication remains active; #66 must document how
+the tested image digest is promoted to ECR without silently rebuilding it.
+
+## Validate without an AWS account
+
+Install Terraform **1.17.3** from [HashiCorp releases](https://releases.hashicorp.com/terraform/1.17.3/)
+and verify its published checksum. From the repository root:
+
+```powershell
+terraform -chdir=infra/aws/foundation fmt -check -recursive
+terraform -chdir=infra/aws/foundation init -backend=false -input=false -lockfile=readonly
+terraform -chdir=infra/aws/foundation validate
+terraform -chdir=infra/aws/foundation test
+```
+
+Initialization downloads the pinned AWS provider; tests use a mocked provider and
+synthetic account/email values. They do not require AWS credentials, call AWS APIs,
+or exercise live IAM/billing behavior. CI runs these checks without secrets or OIDC
+permission, and the required aggregate CI gate includes their result. Linux and
+Windows provider hashes are committed in `.terraform.lock.hcl`. Version upgrades
+are deliberate maintenance changes, not part of every feature PR.
+
+## Before provisioning
+
+1. Choose a dedicated learning account, region, budget and email recipient. Review
+   the cost estimate below. Use AWS IAM Identity Center/SSO with temporary sessions
+   for the operator; do not create permanent GitHub AWS access keys.
+2. Confirm the GitHub `staging` environment requires owner review, permits only
+   `main`, and excludes tags. The trust subject is exactly
+   `repo:r-kovalenko/api-contract-copilot:environment:staging`, with audience
+   `sts.amazonaws.com`. Environment-based subjects do **not** also constrain the
+   branch in IAM; the GitHub environment rule is essential. Any workflow approved
+   into this environment can assume the role if granted `id-token: write`.
+3. Check whether the account already has the OIDC provider for
+   `https://token.actions.githubusercontent.com`. If so, supply its ARN in
+   `existing_github_oidc_provider_arn`; this stack will not own or delete it. Confirm
+   its client ID list includes `sts.amazonaws.com`. Avoid importing an externally
+   managed provider into this stack. If creating a new provider, keep it dedicated
+   or transfer ownership before other stacks start sharing it.
+4. The operator needs IAM OIDC/role/inline-policy lifecycle permissions, ECR
+   repository/lifecycle/tag permissions, AWS Budgets management and STS identity
+   lookup in the selected account. Obtain an approved bootstrap permission set;
+   the generated GitHub publishing role deliberately cannot bootstrap itself.
+
+## Plan and apply explicitly
+
+The following commands are a future operator procedure, not something CI executes.
+Run from the repository root after installing AWS CLI v2 and configuring an SSO
+profile named `copilot-learning`:
+
+```powershell
+aws sso login --profile copilot-learning
+$env:AWS_PROFILE = 'copilot-learning'
+aws sts get-caller-identity
+Copy-Item infra/aws/foundation/terraform.tfvars.example infra/aws/foundation/terraform.tfvars
+notepad infra/aws/foundation/terraform.tfvars
+```
+
+Replace all example values. The provider checks `allowed_account_ids` against the
+chosen account. Region and budget have no defaults. No passwords or API keys belong
+in Terraform inputs. Then run:
+
+```powershell
+terraform -chdir=infra/aws/foundation init -input=false -lockfile=readonly
+terraform -chdir=infra/aws/foundation plan -out=foundation.tfplan
+# Review every planned resource, account, region, role permission and recipient.
+terraform -chdir=infra/aws/foundation apply foundation.tfplan
+terraform -chdir=infra/aws/foundation output
+```
+
+Applying a saved plan executes that reviewed plan without another confirmation;
+run it only once you intend to create the listed resources. Discard and re-plan
+after changing inputs. Verify both repositories, the trust policy, and all four
+budget notifications in AWS. Check email delivery/subscriptions as instructed by
+AWS. Mock tests cannot establish that real permissions or notification delivery work.
+
+The outputs supply future GitHub **environment variables** `AWS_PUBLISH_ROLE_ARN`,
+`AWS_REGION` and the ECR URLs. They are identifiers, not secret values. No publishing
+workflow is enabled in this PR. Later jobs must run from main, reference `staging`,
+request OIDC only in that job, and use a short session. Database/model secrets will
+be injected from Secrets Manager into runtime containers; never into image builds
+or frontend variables. See [credential handling](secrets.md).
+
+## State ownership
+
+This small bootstrap uses Terraform's default **local state**. Keep one operator
+and one checkout. State contains the budget recipient and infrastructure details;
+`sensitive` redacts display, not storage. Store the checkout/state backup on an
+encrypted, access-controlled disk. `.tfvars`, state, saved plans and `.terraform/`
+are ignored; never upload them as CI artifacts, attach them to PRs, or print them
+in shared logs. Keep an encrypted state backup after each apply. Losing state does
+not remove resources: recover it or import resources before any further apply.
+
+Before collaborative or automated Terraform applies, add a separately bootstrapped
+S3 backend with encryption, versioning, public-access blocking, least-privilege
+access and state locking. Review `terraform init -migrate-state` before migration.
+The image-publishing role must not gain state or infrastructure-administration access.
+
+## Cost estimate and limits
+
+Planning and mocked tests create no AWS usage. This foundation has no running
+compute, load balancer, NAT gateway, database or customer-managed KMS key.
+Using AWS's published ECR example rate of **0.10 USD/GB-month**, 2 GB of retained
+images would cost about **0.20 USD/month** for storage, before taxes and transfer.
+Empty repositories incur no image storage charge. Cross-region/Internet transfers
+and separately enabled features can add costs; do not assume Free Tier eligibility.
+[ECR pricing](https://aws.amazon.com/ecr/pricing/)
+
+AWS Budgets monitoring and notifications are free; this stack creates no budget
+actions or scheduled budget reports. Actual-spend alerts fire above 50%, 80% and
+100%, plus a forecast alert above 100%. The budget is **account-wide**, including
+unrelated resources, so untagged charges cannot escape the filter. Alerts are delayed
+notifications, **not a hard spending cap or automatic shutdown**.
+[Budgets pricing](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/)
+
+Prices checked December 3, 2026. Recalculate for the chosen region in the
+[AWS Pricing Calculator](https://calculator.aws/) before provisioning. The future
+ECS/RDS/network stack needs a separate estimate and owner-selected ceiling; this
+foundation estimate must not be used as its operating-cost estimate.
+
+## Teardown
+
+Use the same SSO profile, checkout, region, inputs and state. First disable any
+future publishing job. Review repository contents and references to tagged release
+images; export anything needed and explicitly delete only unwanted images through
+ECR. Terraform refuses to delete a nonempty repository (`force_delete = false`).
+An account-shared OIDC provider passed by ARN is never deleted by this stack. If the
+stack-created provider has since become shared, transfer its state ownership before
+teardown rather than deleting it underneath other repositories.
+
+```powershell
+terraform -chdir=infra/aws/foundation plan -destroy -out=destroy.tfplan
+# Inspect the complete destruction plan before executing it.
+terraform -chdir=infra/aws/foundation apply destroy.tfplan
+terraform -chdir=infra/aws/foundation state list
+```
+
+Verify in AWS that owned ECR repositories, role/inline policy, budget and (if owned)
+OIDC provider are gone. Do not delete state first, set `force_delete = true`, or use
+blanket account cleanup commands. A failed/partial destroy can leave billable image
+storage; inspect the error, preserve state and retry the reviewed remaining plan.
+Destroying the budget removes its alerts; retain a separate account budget if other
+AWS resources remain. Delete saved plans and retire encrypted state backups only
+after confirming teardown and your retention needs.
+
+References: [GitHub OIDC on AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws),
+[Terraform mocked-provider tests](https://developer.hashicorp.com/terraform/language/tests/mocking).
