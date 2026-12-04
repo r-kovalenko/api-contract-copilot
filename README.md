@@ -8,6 +8,11 @@ Analyze how OpenAPI contract changes affect consumer integrations, then produce 
 
 ## Repositories
 
+AWS learning: the [infrastructure foundation guide](docs/aws-foundation.md) covers
+Terraform validation, GitHub OIDC, private ECR repositories, budget alerts, cost
+estimation and teardown. This prepares staging infrastructure; it does not deploy
+the application or provision resources from CI.
+
 | Repository | Responsibility |
 | --- | --- |
 | [api-contract-copilot](https://github.com/r-kovalenko/api-contract-copilot) | React UI, FastAPI modular monolith, application data, orchestration, RAG, approvals, and Copilot MCP |

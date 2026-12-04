@@ -45,3 +45,13 @@ coverage.xml
 # Local audit diagnostics
 security-reports/
 evaluation-results/
+
+# Terraform state, local account inputs and saved plans
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log

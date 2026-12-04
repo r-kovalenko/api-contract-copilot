@@ -30,6 +30,12 @@ Repeat for `production` with different credentials. No placeholder or real secre
 
 ## Runtime use
 
+The [AWS foundation](aws-foundation.md) prepares an OIDC image-publishing role
+scoped to this repository's protected `staging` environment and two ECR repositories.
+Its ARN and AWS region are future environment variables, not secrets. No live AWS
+workflow is enabled yet. AWS runtime secrets will use Secrets Manager; the
+foundation does not copy existing GitHub secrets or create secret values.
+
 In the main Copilot repository, the manual **Check environment configuration** workflow runs only from `main`, requires the selected environment review, and checks that required names are nonempty. It never prints values, connects to a database, calls a model, or deploys anything. Its presence check does not prove credentials are valid. Ordinary CI never receives these secrets.
 
 In a future deployment job, bind `environment: staging` or `environment: production`, inject `${{ secrets.NAME }}` into only the step that needs it, and pass it to the hosting provider's server-side secret store. Prefer OIDC for cloud authentication instead of a persistent cloud access key. Configure the trust policy for the exact repository and environment once the host is chosen.

@@ -10,6 +10,29 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  infrastructure:
+    name: AWS foundation validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/aws/foundation
+    env:
+      TF_IN_AUTOMATION: 'true'
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@396194a55ce701327281436840322fd72358e09b
+        with:
+          terraform_version: '1.17.3'
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate
+      - name: Test security boundaries with mocked AWS (no credentials or resources)
+        run: terraform test
   security:
     name: Security
     uses: ./.github/workflows/security.yml
@@ -124,7 +147,7 @@ jobs:
       - run: npm run build
   containers:
     name: Container (${{ matrix.context }})
-    needs: [python, frontend, security]
+    needs: [python, frontend, security, infrastructure]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -176,7 +199,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [python, frontend, containers, security]
+    needs: [python, frontend, containers, security, infrastructure]
     runs-on: ubuntu-latest
     steps:
       - name: Require every check to pass
