@@ -14,6 +14,8 @@ estimation and teardown. This prepares staging infrastructure; it does not deplo
 the application or provision resources from CI.
 The next [Terraform state-storage checkpoint](docs/aws-state.md) adds private,
 versioned S3 state, locking, scoped access and migration/recovery instructions.
+The [staging architecture proposal](docs/aws-staging-architecture.md) defines the
+next access, networking, database, recovery and cost decisions before deployment.
 
 | Repository | Responsibility |
 | --- | --- |

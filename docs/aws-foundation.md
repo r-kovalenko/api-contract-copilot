@@ -12,6 +12,10 @@ The example 10 USD threshold is illustrative, not an approved budget.
 
 ## Architecture and next checkpoint
 
+See the [staging architecture proposal](aws-staging-architecture.md) for the
+concrete runtime topology, authentication boundary, recovery plan, costed options
+and remaining owner decisions. It is a design for review, not deployed behavior.
+
 ```text
 Now:   reviewed local Terraform -> ECR + IAM/OIDC + AWS Budgets
 Later: protected GitHub staging job -> OIDC -> publish verified images to ECR
