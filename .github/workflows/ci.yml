@@ -11,12 +11,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   infrastructure:
-    name: AWS foundation validation
+    name: AWS validation (${{ matrix.stack }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [foundation, state-bootstrap]
     defaults:
       run:
-        working-directory: infra/aws/foundation
+        working-directory: infra/aws/${{ matrix.stack }}
     env:
       TF_IN_AUTOMATION: 'true'
       AWS_EC2_METADATA_DISABLED: 'true'

@@ -1,0 +1,5 @@
+# Optional: copy to backend.local.tf only after creating the state bucket.
+# Configuration is supplied by backend.local.hcl; credentials come from AWS SSO.
+terraform {
+  backend "s3" {}
+}
