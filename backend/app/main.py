@@ -15,6 +15,7 @@ from app.events import router as events_router
 from app.knowledge_api import router as knowledge_router
 from app.migration_plans import router as migration_plans_router
 from app.orchestration_api import router as execution_router
+from app.origin_guard import OriginGuard
 from app.projects import router
 from app.request_limits import ProjectBodyLimit
 from app.tasks import router as tasks_router
@@ -22,6 +23,7 @@ from app.workflows import router as workflows_router
 
 app = FastAPI(title="API Contract Copilot", version="0.1.0")
 app.add_middleware(ProjectBodyLimit)
+app.add_middleware(OriginGuard)
 app.include_router(router)
 app.include_router(events_router)
 app.include_router(tasks_router)

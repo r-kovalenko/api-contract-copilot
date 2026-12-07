@@ -1,11 +1,16 @@
 import os
+import re
+import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
+from pathlib import Path
 
 from sqlalchemy import URL, Engine, create_engine, event, make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session
+
+from app.deployment import deployed
 
 
 def database_url() -> URL:
@@ -35,6 +40,28 @@ def database_url() -> URL:
 
 
 def create_database_engine(url: URL) -> Engine:
+    connect_args = {"connect_timeout": 3, "options": "-c statement_timeout=3000"}
+    if deployed():
+        try:
+            ca = Path(os.environ.get("COPILOT_DB_CA_FILE", ""))
+            if (
+                not ca.is_absolute()
+                or not ca.is_file()
+                or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", url.host or "")
+            ):
+                raise ValueError("Missing TLS configuration")
+            # Reject malformed bundles before creating a connection pool.
+            ssl.create_default_context(cafile=str(ca))
+            if url.query.get("sslmode", "verify-full") != "verify-full":
+                raise ValueError("TLS downgrade")
+            # libpq host/service overrides could bypass hostname verification intent.
+            if any(key in url.query for key in ("host", "hostaddr", "service", "servicefile")):
+                raise ValueError("Unsupported connection override")
+            connect_args.update(sslmode="verify-full", sslrootcert=str(ca), gssencmode="disable")
+        except (OSError, ValueError, ssl.SSLError):
+            raise ValueError(
+                "Configure verified database TLS and an absolute valid CA bundle"
+            ) from None
     return create_engine(
         url,
         pool_pre_ping=True,
@@ -42,7 +69,7 @@ def create_database_engine(url: URL) -> Engine:
         max_overflow=0,
         pool_timeout=3,
         hide_parameters=True,
-        connect_args={"connect_timeout": 3, "options": "-c statement_timeout=3000"},
+        connect_args=connect_args,
     )
 
 

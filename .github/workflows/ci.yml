@@ -193,6 +193,9 @@ jobs:
             curl --fail --silent --head "$url" | grep -qi '^Content-Security-Policy:'
             curl --fail --silent --head "$url" | grep -qi '^X-Content-Type-Options: nosniff'
           fi
+      - name: Smoke test staging proxy with synthetic same-task upstream
+        if: matrix.context == 'frontend'
+        run: python3 scripts/smoke_staging_proxy.py --image "$IMAGE"
       - name: Publish tested image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

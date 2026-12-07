@@ -16,6 +16,9 @@ The next [Terraform state-storage checkpoint](docs/aws-state.md) adds private,
 versioned S3 state, locking, scoped access and migration/recovery instructions.
 The [staging architecture proposal](docs/aws-staging-architecture.md) defines the
 next access, networking, database, recovery and cost decisions before deployment.
+The [staging application safeguards](docs/staging-application.md) provide explicit
+origin checks, verified database TLS and a same-task proxy mode; AWS authentication
+and deployment are still required before exposing the app.
 
 | Repository | Responsibility |
 | --- | --- |

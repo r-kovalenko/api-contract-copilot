@@ -43,6 +43,10 @@ Containers within a Fargate task can communicate through localhost.
 
 ## Single-user access and TLS
 
+Application-side origin checks, database TLS enforcement and same-task proxy mode
+are implemented in the [staging safeguards checkpoint](staging-application.md).
+The infrastructure authentication and access controls below are still planned.
+
 Use an owner-controlled hostname and an ACM certificate in the ALB's region.
 Allow only HTTPS 443 from the owner's specified source CIDR initially; a changing
 home IP requires updating that restriction. Port 80 may redirect to HTTPS but must
