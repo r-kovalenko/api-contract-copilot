@@ -1,0 +1,115 @@
+# Staging application safeguards
+
+This checkpoint implements the application prerequisites from the
+[AWS architecture](aws-staging-architecture.md). It does not deploy AWS resources,
+authenticate users, or make direct public access safe. ALB/Cognito authentication,
+task security groups, the single-owner access boundary, secrets delivery and live
+deployment verification remain required in #66.
+
+## Backend configuration
+
+| Runtime variable | Local behavior | Staging/production requirement |
+| --- | --- | --- |
+| `APP_ENV` | Unset or `local` keeps the existing local preview | Explicit `staging` or `production`; unknown/empty values fail |
+| `COPILOT_PUBLIC_ORIGIN` | Not required | One canonical HTTPS DNS origin, e.g. `https://staging.example.com` |
+| `COPILOT_DB_CA_FILE` | Not required | Absolute path to a readable, valid PEM CA bundle mounted in the backend/migration container |
+| `DATABASE_URL` | Existing PostgreSQL configuration | Actual database DNS host; secret injected at runtime |
+
+Deployment task definitions must set `APP_ENV` explicitly; the application cannot
+infer that an unset local configuration is exposed to the Internet. Existing Compose
+does not forward these deployment variables and remains a local-only preview.
+Restart processes after changing these settings; middleware and connection pools
+are initialized and cached during a process lifetime.
+
+## Origin checks
+
+In deployed mode, every HTTP method except GET, HEAD and OPTIONS requires exactly
+one `Origin` header equal to the configured origin. Missing, duplicate, `null`,
+foreign, HTTP and noncanonical origins receive a generic 403 before request body
+parsing or route execution. `Host`, forwarded-host headers and Referer are not
+fallbacks. No wildcard, URL credentials, paths, query strings, explicit ports or
+trailing slash are accepted in the configured origin. Invalid configuration prevents
+ASGI startup rather than silently disabling protection.
+
+The browser sends Origin on same-origin mutations. Scripts that call a deployed API
+must also send it, but **Origin is not authentication**: a nonbrowser client can forge
+the header. All requests still need the external authentication/network boundary.
+Read-only methods and liveness probes remain reachable within that boundary. There
+is no anonymous-write or missing-Origin automation exemption. Browser sessions,
+logout/revocation and direct-task access denial require later live infrastructure tests.
+
+## Verified PostgreSQL TLS
+
+The shared database engine factory (including online Alembic migrations) forces
+`sslmode=verify-full` and uses the mounted `COPILOT_DB_CA_FILE`. It disables GSS
+encryption preference so it cannot substitute for the required TLS connection.
+The bundle is parsed before pool creation; missing, relative, unreadable or malformed
+bundles fail with a generic configuration error. SQL connection details are not
+included in that error or the readiness response.
+
+Explicit weaker `sslmode` values, Unix-socket URLs, multi-host URLs and URL query
+overrides for host/hostaddr/service/servicefile are rejected in deployed mode.
+The trusted CA setting overrides any `sslrootcert` URL option. Use the actual RDS
+DNS endpoint, not a convenient alias that does not match its certificate. This
+checkpoint supports a single DNS/IPv4 database host; IPv6 literal configuration is
+not supported in deployed mode.
+
+Obtain the selected RDS region's CA bundle through a reviewed distribution step and
+mount it read-only, e.g. `/run/certs/rds-ca.pem`. Do not fetch a changing trust bundle
+at application startup. The bundle is public certificate material, not a password;
+private keys and DB credentials must never be added to images or this repository.
+Rotate the mounted bundle with a controlled restart and verify readiness afterward.
+No RDS-specific bundle or secret is provisioned by this PR.
+
+`/api/ready` requires verified database connectivity, pgvector and the expected
+migration revision. `/api/health` is process liveness and does not prove database
+TLS or authentication. Local mode preserves existing database behavior.
+[PostgreSQL TLS behavior](https://www.postgresql.org/docs/17/libpq-connect.html)
+
+## Frontend container modes
+
+The same built image supports two fixed upstreams selected at runtime:
+
+| `COPILOT_PROXY_MODE` | Upstream | Use |
+| --- | --- | --- |
+| Unset or `compose` | `backend:8000` | Existing local Compose network |
+| `staging` | `127.0.0.1:8000` | Linux ECS task containing both frontend and backend |
+
+Unknown modes stop the container. There is no arbitrary upstream URL interpolation.
+The start script writes generated configuration under `/tmp`, which must be writable
+by the unprivileged container user. `frontend/nginx.conf` is now a template consumed
+by the image's start script, not a directly loadable standalone nginx configuration.
+Origin is forwarded unchanged. Security headers and the React fallback remain.
+
+API proxy buffering/cache are off so event streams are delivered promptly. Connect,
+send and read timeouts are 5/30/75 seconds; the backend sends a heartbeat every ten
+seconds and the UI reconnects bounded streams. Configure the later ALB idle timeout
+to accommodate this heartbeat behavior and test reconnects end to end. Nginx caps
+request bodies at 1 MiB and body inactivity at ten seconds; the backend's smaller
+per-route and total read-time limits still apply. Request access logs are disabled
+here to avoid recording query identifiers; this is not a full observability setup.
+
+## Reproduce validation
+
+With the documented development environment installed:
+
+```powershell
+cd backend
+python -m pytest tests/test_staging_boundaries.py tests/test_database_config.py -q
+cd ..
+docker build -t copilot-staging-proxy-test frontend
+python scripts/smoke_staging_proxy.py --image copilot-staging-proxy-test
+```
+
+Backend tests use synthetic certificates and a local PostgreSQL TLS-negotiation
+stub to verify accepted CA/hostname combinations and rejection before protocol
+startup for untrusted certificates or mismatched hostnames. They also exercise
+origin/method failures, bad configuration and TLS downgrade/socket attempts.
+The Docker test creates uniquely named disposable containers, forwards to a synthetic
+same-task upstream, verifies headers/body limits/streaming/invalid modes and cleans
+up its containers. It pulls the existing Python base image if unavailable. It does
+not connect to AWS, a real database, or a model provider.
+
+CI runs backend regressions and the staging proxy smoke test in addition to the
+existing Compose-mode container checks. Passing tests do not establish live RDS,
+ALB authentication, certificate issuance, or security-group behavior.

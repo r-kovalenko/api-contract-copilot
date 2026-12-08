@@ -30,6 +30,12 @@ Repeat for `production` with different credentials. No placeholder or real secre
 
 ## Runtime use
 
+For staged backend processes, configure `APP_ENV`, `COPILOT_PUBLIC_ORIGIN` and
+`COPILOT_DB_CA_FILE` as described in [staging safeguards](staging-application.md).
+These are nonsecret settings; the CA path must refer to a mounted, reviewed public
+CA bundle. Database passwords stay in runtime secrets. Online migrations use the
+same TLS safeguards. Local Compose keeps its existing local configuration.
+
 The [AWS foundation](aws-foundation.md) prepares an OIDC image-publishing role
 scoped to this repository's protected `staging` environment and two ECR repositories.
 Its ARN and AWS region are future environment variables, not secrets. No live AWS
