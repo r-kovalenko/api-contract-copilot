@@ -3,6 +3,7 @@
 import argparse
 import json
 import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -69,18 +70,21 @@ def smoke(image):
             "COPILOT_PROXY_MODE=staging",
             image,
         )
+        request = urllib.request.Request(
+            base + "/api/probe", headers={"Origin": "https://staging.example.com"}
+        )
         for attempt in range(30):
             try:
                 with client.open(base + "/", timeout=2) as response:
+                    assert response.status == 200
+                # The static homepage can be ready before the upstream process.
+                with client.open(request, timeout=2) as response:
                     assert response.status == 200
                 break
             except (OSError, urllib.error.URLError):
                 if attempt == 29:
                     raise
                 time.sleep(1)
-        request = urllib.request.Request(
-            base + "/api/probe", headers={"Origin": "https://staging.example.com"}
-        )
         with client.open(request, timeout=5) as response:
             assert json.load(response) == {
                 "path": "/api/probe",
@@ -108,6 +112,11 @@ def smoke(image):
         print(
             "Staging proxy: upstream, Origin, body limit, SSE and invalid-mode checks passed"
         )
+    except Exception:
+        for container in (upstream, frontend):
+            logs = docker("logs", container, check=False)
+            print(f"{container}:\n{logs.stdout}\n{logs.stderr}", file=sys.stderr)
+        raise
     finally:
         docker("rm", "-f", frontend, upstream, check=False)
 
