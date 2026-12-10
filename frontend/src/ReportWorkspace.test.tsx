@@ -20,6 +20,17 @@ const saved: AnalysisReport = {
   },
 };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+it('renders MCP provenance as text and navigates its citations', async () => {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  render(<ReportDetails analysis={{ ...saved, report: { ...saved.report,
+    mcp: { sources: [{ id: 'mcp1', endpoint: 'provider', operation: 'get_changelog', source_ref: 'docs/changelog.md', sha256: 'c'.repeat(64), text: malicious }], evidence_gaps: [] },
+    model_observations: [{ text: malicious, source_ids: ['mcp1'] }],
+  } }} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Source 1: MCP' }));
+  expect(document.activeElement).toBe(screen.getByRole('article', { name: 'Source 1: MCP' }));
+  expect(screen.getByText(/provider · get_changelog · SHA-256/)).toBeTruthy();
+  expect(document.querySelector('img')).toBeNull();
+});
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 it('renders real source metadata and safely focuses citation evidence', async () => {
   const user = userEvent.setup(); HTMLElement.prototype.scrollIntoView = vi.fn();

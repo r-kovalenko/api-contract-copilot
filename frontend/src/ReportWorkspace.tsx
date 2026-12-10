@@ -62,6 +62,7 @@ export function ReportWorkspace({ project, initialId, openComparison }: { projec
 export function ReportDetails({ analysis }: { analysis: AnalysisReport }) {
   const report = analysis.report;
   const sources = [
+    ...(report.mcp?.sources ?? []).map(source => ({ id: source.id, kind: 'MCP', title: source.source_ref, text: source.text, location: `${source.endpoint} · ${source.operation} · SHA-256 ${source.sha256}` })),
     { id: report.change.id, kind: 'Contract', title: `${report.change.operation} ${report.change.path}`, text: report.change.evidence.text, location: `Rule ${report.change.rule_id} · Candidate version ${report.api_version}` },
     ...(report.code?.hits ?? []).map(hit => ({ id: hit.id, kind: 'Code', title: `${hit.path}:${hit.line}`, text: hit.snippet, location: `Repository ${report.code!.repository} · Line ${hit.line}, column ${hit.snippet_start_column} · SHA-256 ${hit.file_sha256}${hit.snippet_truncated ? ' · Snippet shortened' : ''}` })),
     ...(report.knowledge?.hits ?? []).map(hit => ({ id: hit.source_id, kind: 'Document', title: hit.source_ref, text: hit.snippet, location: `${hit.provider} · ${hit.api_version} · ${hit.document_type} · Characters ${hit.start_char}–${hit.end_char} · Rank ${hit.score}` })),

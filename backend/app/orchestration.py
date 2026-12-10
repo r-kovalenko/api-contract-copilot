@@ -15,6 +15,7 @@ from app.db.session import session_scope
 from app.db.workflows import workflow
 from app.evidence_agent import summarize_evidence
 from app.knowledge import KnowledgeSearch
+from app.mcp_evidence import project_demo_config
 from app.orchestration_schemas import (
     AttemptView,
     Claim,
@@ -32,7 +33,9 @@ MAX_ATTEMPTS = 2
 
 def registry_for(engine, project_id):
     return ToolRegistry(
-        RepositorySearch(project_repositories(project_id)), KnowledgeSearch(engine, project_id)
+        RepositorySearch(project_repositories(project_id)),
+        KnowledgeSearch(engine, project_id),
+        project_demo_config(project_id),
     )
 
 

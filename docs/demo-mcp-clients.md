@@ -1,7 +1,7 @@
 # Bounded demo MCP clients
 
-Issue #59 adds an internal client boundary and a command-line smoke demo. It does
-not yet feed MCP evidence into saved impact analysis; that is #60. No API accepts
+Issue #59 adds an internal client boundary and a command-line smoke demo. The
+[analysis integration](mcp-analysis.md) adds project-scoped evidence gathering. No API accepts
 MCP destinations or executable paths from a browser, model, or retrieved document.
 
 The supported endpoints are the synthetic provider and consumer repositories,

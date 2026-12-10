@@ -243,7 +243,8 @@ class ToolRun(Base):
             ["project_id", "session_id"], ["sessions.project_id", "sessions.id"], ondelete="CASCADE"
         ),
         CheckConstraint(
-            "operation IN ('search_code', 'search_knowledge')", name="ck_tool_run_operation"
+            "operation IN ('search_code', 'search_knowledge', 'gather_demo_evidence')",
+            name="ck_tool_run_operation",
         ),
         CheckConstraint("status IN ('ok', 'rejected', 'unavailable')", name="ck_tool_run_status"),
         CheckConstraint("jsonb_typeof(result) = 'object'", name="ck_tool_run_result"),

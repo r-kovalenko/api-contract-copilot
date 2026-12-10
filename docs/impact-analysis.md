@@ -49,6 +49,10 @@ Creation is limited to two in-flight runs per process. Bodies are capped at 16 K
 
 ## Validation
 
+Optional [project-scoped MCP integration](mcp-analysis.md) adds provider metadata
+and consumer search/file evidence to saved reports, with explicit availability
+gaps and source navigation. It is disabled until an operator configures that project.
+
 CI exercises real PostgreSQL migration round trips/schema agreement, upload/comparison/report creation, project isolation, persistent snapshots, failed commits, empty/failed sources, unknown citations, unsupported claims and untrusted source instructions using synthetic fixtures and fake providers. The new local boundary tests are `backend/tests/test_analyses.py`; full integration cases are in `test_database_integration.py`.
 
 ## Start from the React comparison screen
