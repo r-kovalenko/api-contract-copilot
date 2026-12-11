@@ -12,6 +12,12 @@ def summarize_evidence(results: list[ToolResponse]) -> EvidenceSummary:
             gaps.append(f"step_{index}:{response.code}")
             continue
         evidence = response.result
+        if response.operation == "gather_demo_evidence":
+            sources.extend(source.id for source in evidence.sources)
+            if evidence.code:
+                sources.extend(hit.id for hit in evidence.code.hits)
+            gaps.extend(f"step_{index}:{gap}" for gap in evidence.evidence_gaps)
+            continue
         if not evidence.hits:
             gaps.append(f"step_{index}:no_matches")
         if evidence.truncated:

@@ -53,6 +53,7 @@ def events_for(row):
         sources = [row.change_id]
         sources += [h["id"] for h in (row.report.get("code") or {}).get("hits", [])]
         sources += [h["source_id"] for h in (row.report.get("knowledge") or {}).get("hits", [])]
+        sources += [s["id"] for s in (row.report.get("mcp") or {}).get("sources", [])]
         return [
             ReportEvent(resource_id=row.id),
             SourceEvent(resource_id=row.id, source_ids=list(dict.fromkeys(sources))),

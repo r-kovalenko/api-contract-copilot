@@ -71,7 +71,7 @@ function SessionWorkspace({ project, analysis, session }: { project: string; ana
       const plan = planId ? parsePlan(await api(`${projectPath(project)}/migration-plans/${planId}`, controller.signal), project, analysis) : null;
       let taskId = null;
       if (savedTask !== null) { const task = object(object(savedTask).task); if (id(task.project_id) !== project || id(task.session_id) !== session) throw new Error(); taskId = id(task.id); }
-      const result: Snapshot = { workflow, approval, plan, taskId, messages: list(m, value => { const row = object(value); return { id: id(row.id), role: choice(row.role, ['user', 'assistant', 'system']), content: text(row.content, 4000) }; }), tools: list(t, value => { const row = object(value); return { id: id(row.id), operation: choice(row.operation, ['search_code', 'search_knowledge']), status: choice(row.status, ['ok', 'rejected', 'unavailable']) }; }) };
+      const result: Snapshot = { workflow, approval, plan, taskId, messages: list(m, value => { const row = object(value); return { id: id(row.id), role: choice(row.role, ['user', 'assistant', 'system']), content: text(row.content, 4000) }; }), tools: list(t, value => { const row = object(value); return { id: id(row.id), operation: choice(row.operation, ['search_code', 'search_knowledge', 'gather_demo_evidence']), status: choice(row.status, ['ok', 'rejected', 'unavailable']) }; }) };
       if (!controller.signal.aborted) setSnapshot(result);
     }
     load().catch(cause => { if (!controller.signal.aborted) { setError(cause instanceof Error ? cause.message : 'Could not load workflow.'); setBlocked(true); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });

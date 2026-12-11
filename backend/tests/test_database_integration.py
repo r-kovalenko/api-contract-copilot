@@ -1005,6 +1005,63 @@ def test_offline_upload_to_saved_impact_report(analysis_context):
     assert client.post(url, json=data | {"repository": "other"}).status_code == 422
 
 
+@pytest.mark.parametrize("failed_endpoint", [None, "provider", "consumer"])
+def test_real_demo_mcp_saved_analysis(analysis_context, monkeypatch, tmp_path, failed_endpoint):
+    raw = os.environ.get("DEMO_MCP_ENDPOINTS")
+    if not raw:
+        pytest.skip("Pinned demo environments are installed in the CI MCP integration step")
+    endpoints = json.loads(raw)
+    client, pid, data, _, _ = analysis_context
+    pair = []
+    for version in ("v1", "v2"):
+        spec = json.loads(
+            (Path(endpoints["provider"]["checkout"]) / "contracts" / f"{version}.json").read_text()
+        )
+        uploaded = client.post(f"/api/projects/{pid}/contracts?version=demo-{version}", json=spec)
+        assert uploaded.status_code == 201, uploaded.text
+        pair.append(uploaded.json()["id"])
+    compared = client.post(
+        f"/api/projects/{pid}/comparisons", json={"baseline_id": pair[0], "candidate_id": pair[1]}
+    )
+    assert compared.status_code == 201, compared.text
+    comparison = compared.json()
+    if failed_endpoint:
+        root = tmp_path / "unavailable"
+        (root / "app").mkdir(parents=True)
+        (root / "app" / "__init__.py").write_text("")
+        (root / "app" / "mcp_server.py").write_text("raise SystemExit(1)")
+        endpoints[failed_endpoint] = endpoints[failed_endpoint] | {"checkout": str(root)}
+    monkeypatch.setenv(
+        "COPILOT_MCP_PROJECTS",
+        json.dumps({pid: {"endpoints": endpoints, "versions": {"demo-v2": "v2"}}}),
+    )
+    request = data | {
+        "comparison_id": comparison["id"],
+        "change_id": comparison["result"]["changes"][0]["id"],
+        "code_query": "customer",
+    }
+    url = f"/api/projects/{pid}/analyses"
+    created = client.post(url, json=request)
+    assert created.status_code == 201, created.text
+    saved = created.json()
+    report = saved["report"]
+    assert client.get(f"{url}/{saved['id']}").json() == saved
+    if failed_endpoint:
+        assert report["status"] == "partial"
+        assert f"mcp_{failed_endpoint}_connection_failed" in report["evidence_gaps"]
+        assert all(s["endpoint"] != failed_endpoint for s in report["mcp"]["sources"])
+    if failed_endpoint == "consumer":
+        assert report["code"] is None
+        assert report["affected_files"] == []
+    else:
+        assert report["code"]["hits"]
+        assert report["affected_files"]
+    if failed_endpoint != "provider":
+        assert any(s["operation"] == "get_changelog" for s in report["mcp"]["sources"])
+    other = client.post("/api/projects", json={"name": "No MCP access"}).json()["id"]
+    assert client.get(f"/api/projects/{other}/analyses/{saved['id']}").status_code == 404
+
+
 @pytest.mark.parametrize("mode", ["unknown", "unsupported", "quotation", "failure"])
 def test_analysis_model_output_cannot_invent_evidence(analysis_context, monkeypatch, mode):
     from app.model_provider import Claim, ProviderError, StructuredAnswer
@@ -1685,6 +1742,45 @@ def test_execution_retry_budget_and_saved_timeouts(execution_client, monkeypatch
         == 409
     )
     assert len(calls) == 2
+
+
+def test_durable_mcp_step_and_safe_downgrade(execution_client, migrated, monkeypatch):
+    from sqlalchemy import delete
+
+    from app.db.models import ConversationSession
+    from app.mcp_evidence import MCPEvidence
+    from app.tool_registry import DemoEvidenceResult
+
+    client, pid, sid, url, _ = execution_client
+
+    class Registry:
+        def invoke(self, payload):
+            return DemoEvidenceResult(result=MCPEvidence(evidence_gaps=["mcp_provider_timeout"]))
+
+    monkeypatch.setattr("app.orchestration.registry_for", lambda *args: Registry())
+    step = {
+        "operation": "gather_demo_evidence",
+        "query": "customer",
+        "version": "v2",
+        "candidate_sha256": "a" * 64,
+    }
+    started = client.post(url, json={"steps": [step]})
+    assert started.status_code == 200, started.text
+    try:
+        done = client.post(
+            url + "/resume", json={"expected_revision": started.json()["workflow"]["revision"]}
+        )
+        assert done.status_code == 200, done.text
+        assert done.json()["summary"]["evidence_gaps"] == ["step_0:mcp_provider_timeout"]
+        assert client.get(url).json() == done.json()
+        runs = client.get(url.replace("/execution", "/tool-runs"))
+        assert runs.status_code == 200, runs.text
+        assert runs.json()[0]["operation"] == "gather_demo_evidence"
+        with pytest.raises(RuntimeError, match="Archive MCP"):
+            migrate(migrated, "downgrade", "0013_session_events")
+    finally:
+        with session_scope(migrated) as db:
+            db.execute(delete(ConversationSession).where(ConversationSession.id == sid))
 
 
 def test_expired_claims_recover_without_unbounded_replay(execution_client, migrated):

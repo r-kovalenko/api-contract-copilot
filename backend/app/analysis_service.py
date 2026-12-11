@@ -24,6 +24,7 @@ from app.db.comparisons import get_comparison
 from app.db.repositories import get_contract
 from app.db.session import session_scope
 from app.knowledge import KnowledgeSearch
+from app.mcp_evidence import fingerprint, gather_demo_evidence, project_demo_config
 from app.model_provider import (
     Evidence,
     FakeProvider,
@@ -74,17 +75,25 @@ def create_analysis(
     repositories: dict[str, Path],
     provider: ModelProvider | None = None,
 ) -> AnalysisView:
-    if data.repository is not None and data.repository not in repositories:
+    try:
+        mcp_config = project_demo_config(project_id)
+    except (ValueError, TypeError, RecursionError):
+        raise AnalysisError("invalid_mcp_configuration") from None
+    if (
+        data.repository is not None
+        and data.repository not in repositories
+        and not (mcp_config is not None and data.repository == "consumer")
+    ):
         raise AnalysisError("unknown_repository")
     if not _slots.acquire(blocking=False):
         raise AnalysisError("busy")
     try:
-        return _create(engine, project_id, data, repositories, provider)
+        return _create(engine, project_id, data, repositories, provider, mcp_config)
     finally:
         _slots.release()
 
 
-def _create(engine, project_id, data, repositories, provider):
+def _create(engine, project_id, data, repositories, provider, mcp_config):
     with session_scope(engine) as session:
         comparison = get_comparison(session, project_id, data.comparison_id)
         if comparison is None:
@@ -97,13 +106,29 @@ def _create(engine, project_id, data, repositories, provider):
         if change is None or candidate is None:
             raise AnalysisError("not_found")
         version = candidate.version
+        candidate_sha256 = fingerprint(candidate.specification)
     # Release the read transaction/connection before tools or external model calls.
     registry = ToolRegistry(RepositorySearch(repositories), KnowledgeSearch(engine, project_id))
     gaps = []
     code = None
     knowledge = None
+    mcp = None
+    if mcp_config is not None:
+        clients, versions = mcp_config
+        mcp = asyncio.run(
+            gather_demo_evidence(
+                clients,
+                versions.get(version),
+                candidate_sha256,
+                data.code_query,
+                consumer=data.repository == "consumer",
+            )
+        )
+        gaps.extend(mcp.evidence_gaps)
     if data.repository is None:
         gaps.append("code_repository_not_selected")
+    elif mcp is not None and data.repository == "consumer":
+        code = mcp.code
     else:
         response = registry.invoke(
             {
@@ -147,6 +172,8 @@ def _create(engine, project_id, data, repositories, provider):
         sources.update({hit.id: hit.snippet for hit in code.hits})
     if knowledge:
         sources.update({str(hit.source_id): hit.snippet for hit in knowledge.hits})
+    if mcp:
+        sources.update({source.id: source.text for source in mcp.sources if source.text.strip()})
     observations = []
     model_status = "unavailable"
     try:
@@ -209,6 +236,7 @@ def _create(engine, project_id, data, repositories, provider):
         model_observations=observations,
         model_status=model_status,
         evidence_gaps=list(dict.fromkeys(gaps)),
+        mcp=mcp,
     )
     # Validate all persisted report citations against gathered evidence, even for offline output.
     if any(sid not in sources for rec in report.recommendations for sid in rec.source_ids):

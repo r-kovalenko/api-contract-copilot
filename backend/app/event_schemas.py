@@ -29,7 +29,7 @@ class SourceEvent(Reference):
 
 class ToolEvent(Reference):
     kind: Literal["tool"] = "tool"
-    operation: Literal["search_code", "search_knowledge"]
+    operation: Literal["search_code", "search_knowledge", "gather_demo_evidence"]
     status: Literal["ok", "rejected", "unavailable"]
 
 

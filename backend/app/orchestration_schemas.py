@@ -7,6 +7,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.tool_registry import (
+    DemoEvidenceCall,
+    DemoEvidenceResult,
     KnowledgeEvidence,
     SearchCodeCall,
     SearchKnowledgeCall,
@@ -16,7 +18,9 @@ from app.tool_registry import (
 )
 from app.workflow_schemas import WorkflowView
 
-Step = Annotated[SearchCodeCall | SearchKnowledgeCall, Field(discriminator="operation")]
+Step = Annotated[
+    SearchCodeCall | SearchKnowledgeCall | DemoEvidenceCall, Field(discriminator="operation")
+]
 
 
 class ExecutionPlan(BaseModel):
@@ -46,7 +50,7 @@ class EvidenceSummary(BaseModel):
 class AttemptView(BaseModel):
     step_index: int
     attempt: int
-    response: ToolEvidence | KnowledgeEvidence | ToolRejected | ToolUnavailable
+    response: ToolEvidence | KnowledgeEvidence | DemoEvidenceResult | ToolRejected | ToolUnavailable
 
 
 class ExecutionView(BaseModel):

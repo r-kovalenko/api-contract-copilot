@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.code_search import SearchRequest, SearchResult
 from app.comparison import ContractChange
 from app.knowledge_schemas import KnowledgeResult
+from app.mcp_evidence import MCPEvidence
 from app.model_provider import Claim
 
 
@@ -55,6 +56,7 @@ class ImpactReport(BaseModel):
     model_observations: list[Claim]
     model_status: Literal["offline", "validated_quotes", "unavailable", "rejected"]
     evidence_gaps: list[str]
+    mcp: MCPEvidence | None = None
 
 
 class AnalysisSummary(BaseModel):

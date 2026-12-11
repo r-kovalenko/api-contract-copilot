@@ -16,6 +16,7 @@ export interface AnalysisReport extends AnalysisReceipt {
     affected_files: { path: string; line: number; source_id: string }[];
     recommendations: { text: string; source_ids: string[] }[];
     model_observations: { text: string; source_ids: string[] }[];
+    mcp?: null | { sources: { id: string; endpoint: string; operation: string; source_ref: string; sha256: string; text: string }[]; evidence_gaps: string[] };
     code: null | { repository: string; query: string; truncated: boolean; searched_files: number; skipped_entries: number; hits: { id: string; path: string; line: number; snippet: string; snippet_truncated: boolean; snippet_start_column: number; file_sha256: string }[] };
     knowledge: null | { query: string; truncated: boolean; hits: { source_id: string; document_id: string; provider: string; api_version: string; document_type: string; source_ref: string; start_char: number; end_char: number; snippet: string; score: number }[] };
   };

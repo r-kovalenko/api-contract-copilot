@@ -19,7 +19,7 @@ export function parseEvent(raw: string, kind: string, cursor: string, project: s
     case 'message': integer(data.sequence); label = 'Message saved'; break;
     case 'plan': label = `${choice(data.category, ['migration', 'clarification'])} plan updated`; break;
     case 'source': list(data.source_ids, v => text(v, 128), 20); label = 'Source references saved'; break;
-    case 'tool': label = `${choice(data.operation, ['search_code', 'search_knowledge'])}: ${choice(data.status, ['ok', 'rejected', 'unavailable'])}`; break;
+    case 'tool': label = `${choice(data.operation, ['search_code', 'search_knowledge', 'gather_demo_evidence'])}: ${choice(data.status, ['ok', 'rejected', 'unavailable'])}`; break;
     case 'approval': if (typeof data.consumed !== 'boolean') throw new Error('Invalid approval event'); label = `Approval ${choice(data.status, ['pending', 'approved', 'rejected', 'expired'])}`; break;
     case 'workflow': integer(data.revision); label = `Workflow ${choice(data.status, states).replaceAll('_', ' ')}`; break;
     case 'error': choice(data.code, ['workflow_failed']); label = 'Workflow ended with a failure or cancellation'; break;
