@@ -22,6 +22,8 @@ from app.demo_mcp_schemas import (
     relative,
 )
 from app.demo_mcp_transport import bounded_stdio
+from app.telemetry import operation as trace_operation
+from app.telemetry import traced
 
 
 @dataclass(frozen=True)
@@ -161,7 +163,9 @@ class DemoClients:
         self.timeout = timeout
         self._busy: set[str] = set()
 
+    @traced("mcp.client")
     async def call(self, endpoint: str, operation: str, arguments: dict) -> DemoResult:
+        trace_operation(operation)
         if endpoint not in OPERATIONS or operation not in OPERATIONS[endpoint]:
             return DemoResult("rejected", code="operation_not_allowed")
         try:

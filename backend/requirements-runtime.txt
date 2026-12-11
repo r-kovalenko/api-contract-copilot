@@ -84,6 +84,12 @@ opentelemetry-api==1.45.2
     # via
     #   fastapi
     #   mcp
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-sdk==1.45.2
+    # via api-contract-copilot (backend/pyproject.toml)
+opentelemetry-semantic-conventions==0.66b2
+    # via opentelemetry-sdk
 pathable==0.6.0
     # via jsonschema-path
 psycopg==3.3.9
@@ -156,6 +162,8 @@ typing-extensions==4.16.0
     #   mcp
     #   mcp-types
     #   opentelemetry-api
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
     #   psycopg
     #   pydantic
     #   pydantic-core

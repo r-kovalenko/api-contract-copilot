@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from app.clarification_schemas import ClarificationView, Context
 from app.db import workflows as repository
 from app.db.models import Clarification, SessionMessage, WorkflowExecution
+from app.telemetry import traced
 from app.workflow_schemas import WorkflowView
 from app.workflow_service import require_session
 
@@ -59,6 +60,7 @@ def read(db, project_id, session_id):
     return snapshot(row, state)
 
 
+@traced("agent.clarification.start")
 def start(db, project_id, session_id, data):
     row, state = state_for(db, project_id, session_id)
     initial = {
@@ -89,6 +91,7 @@ def start(db, project_id, session_id, data):
     return result
 
 
+@traced("agent.clarification.answer")
 def answer(db, project_id, session_id, data):
     row, state = state_for(db, project_id, session_id)
     if row is None:

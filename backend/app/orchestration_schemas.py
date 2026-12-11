@@ -48,12 +48,14 @@ class EvidenceSummary(BaseModel):
 
 
 class AttemptView(BaseModel):
+    trace_id: str | None = None
     step_index: int
     attempt: int
     response: ToolEvidence | KnowledgeEvidence | DemoEvidenceResult | ToolRejected | ToolUnavailable
 
 
 class ExecutionView(BaseModel):
+    trace_id: str | None = None
     workflow: WorkflowView
     plan: ExecutionPlan
     next_step: int

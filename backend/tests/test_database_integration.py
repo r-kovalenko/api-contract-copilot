@@ -979,6 +979,8 @@ def test_offline_upload_to_saved_impact_report(analysis_context):
     response = client.post(url, json=data)
     assert response.status_code == 201, response.text
     view = response.json()
+    assert view["trace_id"] == response.headers["x-trace-id"]
+    assert len(view["trace_id"]) == 32
     report = view["report"]
     assert report["severity"] == change["severity"]
     assert report["change"] == change
@@ -1656,6 +1658,9 @@ def test_execution_resume_restart_and_no_replay(execution_client, migrated, monk
     assert client.post(url, json={"steps": [step]}).status_code == 409
     first = client.post(url + "/resume", json={"expected_revision": start["workflow"]["revision"]})
     assert first.status_code == 200, first.text
+    assert first.json()["results"][0]["trace_id"] == first.headers["x-trace-id"]
+    assert first.json()["trace_id"] == start["trace_id"]
+    assert len(start["trace_id"]) == 32
     first = first.json()
     assert first["next_step"] == 1 and len(first["results"]) == 1
     assert first["results"][0]["response"]["result"]["hits"][0]["snippet"] == "customer guidance"
@@ -2695,6 +2700,12 @@ def test_event_stream_session_reconnect_and_cancellation(workflow_client, migrat
     assert response.headers["content-type"].startswith("text/event-stream")
     assert response.headers["x-accel-buffering"] == "no"
     records = sse_records(response.text)
+    assert all(r["trace_id"] and len(r["trace_id"]) == 32 for r in records)
+    assert all(
+        r["trace_id"] == ended.headers["x-trace-id"]
+        for r in records
+        if r["data"]["kind"] == "error"
+    )
     assert [r["data"]["kind"] for r in records].count("message") == 1
     assert any(r["data"]["kind"] == "error" for r in records)
     assert "<script>" not in response.text

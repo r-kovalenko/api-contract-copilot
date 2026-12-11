@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.contract_validation import MAX_BYTES, InvalidContract, inspect_tree, unique_object
 from app.oasdiff_pin import PINS, VERSION, binary_path, platform_key
+from app.telemetry import traced
 
 TIMEOUT_SECONDS = 10
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -247,6 +248,7 @@ def normalize(raw: bytes) -> list[ContractChange]:
         raise ComparisonError("invalid_output") from None
 
 
+@traced("tool.compare_contracts")
 def compare_contracts(baseline: dict, candidate: dict) -> ComparisonResult:
     if not _slots.acquire(blocking=False):
         raise ComparisonError("busy")

@@ -21,6 +21,7 @@ from app.comparison import ComparisonError, ComparisonResult, ContractChange, co
 from app.db.session import get_engine
 from app.knowledge import KnowledgeError, KnowledgeSearch
 from app.knowledge_schemas import KnowledgeRequest, KnowledgeResult
+from app.telemetry import traced
 
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_REQUEST_BYTES = 16 * 1024
@@ -137,6 +138,7 @@ def failure(code: str) -> types.CallToolResult:
     )
 
 
+@traced("mcp.server")
 def read_tool(
     engine: Engine, project_id: UUID, name: str, arguments: dict[str, Any]
 ) -> types.CallToolResult:

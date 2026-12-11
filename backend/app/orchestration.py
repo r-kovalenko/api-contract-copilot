@@ -23,6 +23,7 @@ from app.orchestration_schemas import (
     ExecutionPlan,
     ExecutionView,
 )
+from app.telemetry import origin_trace, traced
 from app.tool_registry import ToolRegistry, ToolUnavailable, response_adapter
 from app.workflow_schemas import WorkflowView
 from app.workflow_service import require_session
@@ -50,12 +51,14 @@ def require_execution(db, project_id, session_id, lock=False):
     row = repository.execution(db, project_id, session_id)
     if row is None:
         raise HTTPException(404, "Execution not found in this project session")
+    origin_trace(row.trace_id)
     return row, workflow(db, project_id, session_id)
 
 
 def view(db, project_id, session_id):
     row, state = require_execution(db, project_id, session_id, lock=True)
     return ExecutionView(
+        trace_id=row.trace_id,
         workflow=WorkflowView.model_validate(state),
         plan=ExecutionPlan(steps=row.plan),
         next_step=row.cursor,
@@ -64,6 +67,7 @@ def view(db, project_id, session_id):
         summary=EvidenceSummary.model_validate(row.summary) if row.summary else None,
         results=[
             AttemptView(
+                trace_id=r.trace_id,
                 step_index=r.step_index,
                 attempt=r.attempt,
                 response=response_adapter.validate_python(r.result),
@@ -78,6 +82,7 @@ def read_execution(engine, project_id, session_id):
         return view(db, project_id, session_id)
 
 
+@traced("workflow.start")
 def start_execution(engine, project_id, session_id, plan: ExecutionPlan):
     with session_scope(engine) as db:
         require_session(db, project_id, session_id, lock=True)
@@ -141,6 +146,7 @@ def record_result(db, row, state, response):
     db.flush()
 
 
+@traced("workflow.claim")
 def claim_step(engine, project_id, session_id, revision):
     with session_scope(engine) as db:
         row, state = require_execution(db, project_id, session_id, lock=True)
@@ -168,6 +174,7 @@ def claim_step(engine, project_id, session_id, revision):
         return Claim(token=token, step=row.plan[row.cursor])
 
 
+@traced("workflow.resume")
 def resume_execution(engine: Engine, project_id, session_id, revision):
     claim = claim_step(engine, project_id, session_id, revision)
     if isinstance(claim, ExecutionView):
@@ -199,6 +206,7 @@ def resume_execution(engine: Engine, project_id, session_id, revision):
         return view(db, project_id, session_id)
 
 
+@traced("workflow.control")
 def control_execution(engine, project_id, session_id, revision, cancel=False):
     with session_scope(engine) as db:
         row, state = require_execution(db, project_id, session_id, lock=True)

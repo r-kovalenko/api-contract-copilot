@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.db.vector import Vector
+from app.telemetry import trace_id as current_trace_id
 
 
 class Base(DeclarativeBase):
@@ -136,6 +137,7 @@ class DocumentChunk(Base):
 
 class AnalysisRun(Base):
     __tablename__ = "analysis_runs"
+    trace_id: Mapped[str | None] = mapped_column(String(32), default=current_trace_id)
     __table_args__ = (
         UniqueConstraint("project_id", "id", name="uq_analysis_project_id"),
         ForeignKeyConstraint(
@@ -237,6 +239,7 @@ class WorkflowState(Base):
 
 class ToolRun(Base):
     __tablename__ = "tool_runs"
+    trace_id: Mapped[str | None] = mapped_column(String(32), default=current_trace_id)
     __table_args__ = (
         UniqueConstraint("session_id", "step_index", "attempt", name="uq_tool_step_attempt"),
         ForeignKeyConstraint(
@@ -262,6 +265,7 @@ class ToolRun(Base):
 
 class WorkflowExecution(Base):
     __tablename__ = "workflow_executions"
+    trace_id: Mapped[str | None] = mapped_column(String(32), default=current_trace_id)
     __table_args__ = (
         ForeignKeyConstraint(
             ["project_id", "session_id"], ["sessions.project_id", "sessions.id"], ondelete="CASCADE"
@@ -392,6 +396,7 @@ class EventCursor(Base):
 
 class SessionEvent(Base):
     __tablename__ = "session_events"
+    trace_id: Mapped[str | None] = mapped_column(String(32), default=current_trace_id)
     __table_args__ = (
         ForeignKeyConstraint(
             ["project_id", "session_id"], ["sessions.project_id", "sessions.id"], ondelete="CASCADE"

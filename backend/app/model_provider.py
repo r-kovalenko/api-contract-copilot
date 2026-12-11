@@ -10,6 +10,8 @@ from typing import Protocol
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
+from app.telemetry import metric, traced
+
 MAX_REQUEST_BYTES = 16000
 MAX_RESPONSE_BYTES = 65536
 MAX_OUTPUT_TOKENS = 1024
@@ -96,6 +98,7 @@ def validate_answer(raw: str, request: GenerationRequest) -> StructuredAnswer:
 class FakeProvider:
     """Deterministic offline boundary check, explicitly not impact analysis."""
 
+    @traced("model.fake")
     async def generate(self, request: GenerationRequest) -> StructuredAnswer:
         return StructuredAnswer(
             claims=[],
@@ -118,6 +121,7 @@ class OpenAIProvider:
         # Test injection is trusted construction, never a request field.
         self._transport = transport
 
+    @traced("model.openai")
     async def generate(self, request: GenerationRequest) -> StructuredAnswer:
         body = {
             "model": self._model,
@@ -160,6 +164,7 @@ class OpenAIProvider:
             },
         ) as client:
             for attempt in range(MAX_ATTEMPTS):
+                metric("model.attempt", attempt + 1)
                 retry_code = "provider_unavailable"
                 try:
                     async with asyncio.timeout(ATTEMPT_TIMEOUT_SECONDS):
@@ -215,9 +220,20 @@ def parse_response(raw: bytes, request: GenerationRequest) -> StructuredAnswer:
                 texts.append(part["text"])
         if len(texts) != 1:
             raise ProviderError("invalid_output")
+        usage = data.get("usage")
+        if isinstance(usage, dict):
+            metric("tokens.input", usage.get("input_tokens"))
+            metric("tokens.output", usage.get("output_tokens"))
         return validate_answer(texts[0], request)
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
         raise ProviderError("invalid_output") from None
+
+
+@traced("model.generate")
+async def generate_evidence(
+    provider: ModelProvider, request: GenerationRequest
+) -> StructuredAnswer:
+    return await provider.generate(request)
 
 
 def provider_from_environment() -> ModelProvider:

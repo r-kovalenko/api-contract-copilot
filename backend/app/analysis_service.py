@@ -31,9 +31,11 @@ from app.model_provider import (
     GenerationRequest,
     ModelProvider,
     ProviderError,
+    generate_evidence,
     provider_from_environment,
     validate_answer,
 )
+from app.telemetry import traced
 from app.tool_registry import ToolRegistry
 
 _slots = threading.BoundedSemaphore(2)
@@ -68,6 +70,7 @@ def project_repositories(project_id: UUID) -> dict[str, Path]:
         raise AnalysisError("invalid_repository_configuration") from None
 
 
+@traced("agent.analysis")
 def create_analysis(
     engine: Engine,
     project_id: UUID,
@@ -188,7 +191,7 @@ def _create(engine, project_id, data, repositories, provider, mcp_config):
             "Do not paraphrase or invent recommendations. Report absent support as gaps.",
             evidence=evidence,
         )
-        answer = asyncio.run(configured.generate(model_request))
+        answer = asyncio.run(generate_evidence(configured, model_request))
         answer = validate_answer(answer.model_dump_json(), model_request)
         supplied = {item.source_id: item.text for item in evidence}
         for claim in answer.claims:

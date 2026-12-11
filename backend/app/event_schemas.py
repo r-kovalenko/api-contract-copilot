@@ -74,6 +74,7 @@ EventData = Annotated[
 
 class EventRecord(BaseModel):
     model_config = ConfigDict(from_attributes=True, extra="forbid")
+    trace_id: str | None = None
     project_id: UUID
     sequence: int
     analysis_id: UUID | None
