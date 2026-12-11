@@ -13,6 +13,8 @@ from pathlib import Path, PurePosixPath
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.telemetry import traced
+
 MAX_FILE_BYTES = 256 * 1024
 MAX_CORPUS_BYTES = 8 * 1024 * 1024
 MAX_ENTRIES = 5000
@@ -330,6 +332,7 @@ class RepositorySearch:
         found = executable or shutil.which("rg")
         self.executable = Path(found).resolve() if found else None
 
+    @traced("retrieval.code")
     def search(self, request: SearchRequest) -> SearchResult:
         if request.repository not in self.repositories:
             raise SearchError("unknown_repository")

@@ -61,6 +61,7 @@ class ImpactReport(BaseModel):
 
 class AnalysisSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    trace_id: str | None = None
     id: UUID
     project_id: UUID
     comparison_id: UUID

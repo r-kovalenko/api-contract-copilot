@@ -10,6 +10,7 @@ from app.db.approvals import get_approval
 from app.db.tasks import get_task, insert_task
 from app.db.workflows import workflow
 from app.task_schemas import TaskState, TaskView
+from app.telemetry import traced
 from app.workflow_schemas import WorkflowView
 from app.workflow_service import require_session
 
@@ -28,6 +29,7 @@ def read(db, project_id, session_id, principal):
     return snapshot(task, workflow(db, project_id, session_id))
 
 
+@traced("task.execute")
 def execute(db, project_id, session_id, principal, data):
     require_session(db, project_id, session_id, lock=True)
     approval = get_approval(db, project_id, session_id)

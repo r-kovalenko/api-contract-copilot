@@ -9,6 +9,7 @@ from app.code_search import RepositorySearch, SearchError, SearchRequest, Search
 from app.knowledge import KnowledgeError, KnowledgeSearch
 from app.knowledge_schemas import KnowledgeRequest, KnowledgeResult
 from app.mcp_evidence import MCPEvidence, gather_demo_evidence
+from app.telemetry import traced
 
 
 class SearchCodeCall(SearchRequest):
@@ -103,6 +104,7 @@ class ToolRegistry:
         self._knowledge = knowledge
         self._mcp_config = mcp_config
 
+    @traced("tool.dispatch")
     def invoke(self, payload: object) -> ToolResponse:
         try:
             call = call_adapter.validate_python(payload)

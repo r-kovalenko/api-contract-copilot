@@ -7,6 +7,8 @@ from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.telemetry import traced
+
 BATCH_SIZE = 16
 TOTAL_TIMEOUT = 30
 BATCH_TIMEOUT = 5
@@ -41,6 +43,7 @@ def provider() -> EmbeddingProvider:
     return FakeEmbeddingProvider()
 
 
+@traced("retrieval.embedding")
 async def embed_chunks(provider: EmbeddingProvider, texts: list[str]) -> list[list[float]]:
     if not texts or len(texts) > 132 or any(not t or len(t) > 2000 for t in texts):
         raise EmbeddingError("invalid_input")

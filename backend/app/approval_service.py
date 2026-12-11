@@ -12,6 +12,7 @@ from app.db.migration_plans import get_plan
 from app.db.models import Clarification, WorkflowExecution
 from app.db.workflows import workflow
 from app.migration_schemas import MigrationPlan
+from app.telemetry import metric, traced
 from app.workflow_schemas import WorkflowView
 from app.workflow_service import require_session
 
@@ -49,6 +50,7 @@ def read(db, project_id, session_id, principal):
     return snapshot(row, workflow(db, project_id, session_id))
 
 
+@traced("approval.create")
 def create(db, project_id, session_id, principal, data):
     require_session(db, project_id, session_id, lock=True)
     state = workflow(db, project_id, session_id)
@@ -103,6 +105,7 @@ def create(db, project_id, session_id, principal, data):
     return result
 
 
+@traced("approval.decide")
 def decide(db, project_id, session_id, principal, data):
     require_session(db, project_id, session_id, lock=True)
     row = get_approval(db, project_id, session_id)
@@ -128,6 +131,7 @@ def decide(db, project_id, session_id, principal, data):
     ):
         raise HTTPException(409, "Approval is stale or already decided")
     now = datetime.now(UTC)
+    metric("approval.wait_ms", max(0, (now - row.created_at).total_seconds() * 1000))
     if now >= row.expires_at:
         row.status = "expired"
         checkpoint(state, "failed", "Approval expired; create a new session and proposal")

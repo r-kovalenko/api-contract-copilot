@@ -70,6 +70,7 @@ class WorkflowView(BaseModel):
 
 class ToolRunView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    trace_id: str | None = None
     id: UUID
     operation: Literal["search_code", "search_knowledge", "gather_demo_evidence"]
     status: Literal["ok", "rejected", "unavailable"]

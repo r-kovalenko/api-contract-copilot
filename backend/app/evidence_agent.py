@@ -1,9 +1,11 @@
 """A pure evidence specialist: typed input/output, no registry or other agent access."""
 
 from app.orchestration_schemas import EvidenceSummary
+from app.telemetry import traced
 from app.tool_registry import ToolResponse
 
 
+@traced("agent.evidence")
 def summarize_evidence(results: list[ToolResponse]) -> EvidenceSummary:
     sources = []
     gaps = []

@@ -4,6 +4,7 @@ from typing import Protocol
 
 from app.analysis_schemas import ImpactReport
 from app.migration_schemas import MigrationPlan, PlanDraft, ProposedTask, Step
+from app.telemetry import traced
 
 INSTRUCTIONS = {
     "review_change": "Review the selected contract change before choosing a migration approach.",
@@ -24,6 +25,7 @@ class FakePlanProvider:
         ).model_dump_json()
 
 
+@traced("agent.migration")
 def generate_plan(report: ImpactReport, provider: PlanProvider | None = None) -> MigrationPlan:
     # Only IDs and source kinds cross this boundary: retrieved text cannot inject instructions.
     sources = {report.change.id: "review_change"}

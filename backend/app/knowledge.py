@@ -12,6 +12,7 @@ from app.db.session import session_scope
 from app.embedding_provider import EmbeddingError, EmbeddingProvider, embed_chunks, provider
 from app.knowledge_schemas import KnowledgeHit, KnowledgeRequest, KnowledgeResult
 from app.rank_fusion import CANDIDATE_LIMIT, fuse
+from app.telemetry import traced
 
 
 class KnowledgeError(RuntimeError):
@@ -36,6 +37,7 @@ class KnowledgeSearch:
         self.embedding_provider = embedding_provider
         self.read_only = read_only
 
+    @traced("retrieval.knowledge")
     def search(self, request: KnowledgeRequest) -> KnowledgeResult:
         try:
             with session_scope(self.engine) as session:
