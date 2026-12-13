@@ -195,7 +195,11 @@ class OpenAIProvider:
                     retry_code = "provider_unavailable"
                 if attempt + 1 == MAX_ATTEMPTS:
                     raise ProviderError(retry_code) from None
-                await asyncio.sleep(0.25)
+                from app.telemetry import span
+
+                with span("model.retry"):
+                    metric("model.attempt", attempt + 2)
+                    await asyncio.sleep(0.25)
         raise ProviderError("provider_unavailable")
 
 

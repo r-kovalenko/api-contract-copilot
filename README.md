@@ -8,6 +8,8 @@ Analyze how OpenAPI contract changes affect consumer integrations, then produce 
 
 ## Repositories
 
+For optional local tracing, follow the [Jaeger smoke test and troubleshooting guide](docs/local-jaeger.md).
+
 AWS learning: the [infrastructure foundation guide](docs/aws-foundation.md) covers
 Terraform validation, GitHub OIDC, private ECR repositories, budget alerts, cost
 estimation and teardown. This prepares staging infrastructure; it does not deploy
