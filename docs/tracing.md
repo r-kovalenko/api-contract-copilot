@@ -3,7 +3,7 @@
 Task #61 adds explicit OpenTelemetry spans and trace correlation to the local
 application. There is **no exporter enabled by default**: no telemetry is sent
 over the network, printed, or retained in memory after a span ends. The optional
-local collector/Jaeger walkthrough is the next task (#62).
+[local collector and Jaeger walkthrough](local-jaeger.md) enables export and correlated logs.
 
 ## Correlate a run
 
@@ -60,8 +60,7 @@ unrelated server logging; never place secrets in URLs or source files.
 The current implementation does not send trace context to the external model
 provider or across the child demo-server stdio boundary. The local MCP client
 call is correlated; the independently launched demo process is not represented
-as a linked remote span. Jaeger export, exporter backpressure and operational
-log correlation belong to #62.
+as a linked remote span. See the local walkthrough for export limits.
 
 ## Storage and validation
 

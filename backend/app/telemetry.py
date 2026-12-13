@@ -1,6 +1,7 @@
-"""Explicit content-free tracing. No auto-instrumentation or network exporter."""
+"""Explicit content-free tracing with optional local export."""
 
 import inspect
+import os
 import re
 from contextlib import contextmanager
 from functools import wraps
@@ -12,12 +13,17 @@ from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace import Status, StatusCode
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
+local = os.getenv("COPILOT_LOCAL_TRACING") == "1"
 provider = TracerProvider(
     resource=Resource({"service.name": "api-contract-copilot"}),
     sampler=ALWAYS_ON,
     span_limits=SpanLimits(max_attributes=16, max_events=0, max_links=1, max_attribute_length=128),
-    shutdown_on_exit=False,
+    shutdown_on_exit=local,
 )
+if local:
+    from app.local_tracing import enable
+
+    enable(provider)
 tracer = provider.get_tracer("copilot.explicit")
 _ids = re.compile(
     r"(?:[0-9a-f]{32}|[0-9a-f]{64}|mcp_[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})"

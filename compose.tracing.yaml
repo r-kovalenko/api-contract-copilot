@@ -1,0 +1,16 @@
+services:
+  backend:
+    environment:
+      COPILOT_LOCAL_TRACING: "1"
+    depends_on:
+      collector:
+        condition: service_started
+  collector:
+    image: otel/opentelemetry-collector:0.130.0
+    command: ["--config=/etc/otelcol/local.yaml"]
+    volumes:
+      - ./infra/otel-local.yaml:/etc/otelcol/local.yaml:ro
+    depends_on: [jaeger]
+  jaeger:
+    image: jaegertracing/jaeger:2.8.0
+    ports: ["127.0.0.1:16686:16686"]

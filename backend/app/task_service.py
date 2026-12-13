@@ -29,6 +29,7 @@ def read(db, project_id, session_id, principal):
     return snapshot(task, workflow(db, project_id, session_id))
 
 
+@traced("approval.resume")
 @traced("task.execute")
 def execute(db, project_id, session_id, principal, data):
     require_session(db, project_id, session_id, lock=True)
