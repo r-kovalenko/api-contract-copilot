@@ -127,3 +127,31 @@ and suppress breaking findings in the real database evaluation to prove failed g
 The hybrid score uses a fake provider and a tiny corpus, so passing demonstrates deterministic
 pipeline behavior, not semantic quality or production recall. Dataset 1.0.0 and its labels
 remain unchanged. Public held-out cases are regression fixtures, not a blinded benchmark.
+## Offline demo regression
+
+The required Python CI job runs `test_real_demo_mcp_saved_analysis` against an
+initially empty PostgreSQL database with pgvector. It installs both pinned
+demo checkouts in isolated environments and uses the fake model. Missing
+demo configuration fails the required job. No live API credentials are needed.
+
+The test uploads both provider contracts, compares them, and retrieves a
+candidate-specific document containing an instruction to approve a task.
+It checks that this text is present in the evidence and absent from the plan.
+It follows the report through history and clarification into two separate
+review sessions. A fresh database pool and test client simulate restart at
+the pending approval. Cross-project decisions must fail. Replaying a rejection
+creates no task. Replaying an approval and execution creates exactly one
+internal task with the reviewed payload.
+
+Two additional cases stop either MCP server at startup. The surviving evidence
+must remain available and the report and migration plan must preserve the gap.
+These cases stop at planning. This is an API regression with a simulated restart.
+The browser walkthrough and retrieval quality scores run separately.
+
+To reproduce from the backend directory, follow the [demo client setup](demo-mcp-clients.md)
+to set DEMO_MCP_ENDPOINTS, install the pinned oasdiff binary, and set
+TEST_DATABASE_URL to an empty disposable database ending in `_test`.
+The test migrates and tears down that database. Run
+`python -m pytest tests/test_database_integration.py -k real_demo_mcp_saved_analysis -v`.
+Without the demo endpoints, local runs skip these three cases.
+
