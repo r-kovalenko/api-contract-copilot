@@ -51,6 +51,24 @@ expired, obtain a fresh complete main publication. A historical successful run
 can also be checked for rollback. This command does not check current registry
 availability, contact AWS, verify signatures or grant deployment approval.
 
+### Draft the release handover
+
+Run the same check with the optional Markdown output before artifacts expire.
+
+```sh
+python scripts/staging_preflight.py RUN_ID COMMIT_SHA --handover
+```
+
+The draft includes the tested GHCR pair and links to the successful offline
+evaluation, MCP regression and browser walkthrough for that attempt. Missing,
+ambiguous, renamed or skipped required steps stop generation. The checker
+rejects incomplete job lists and supports up to 100 jobs per attempt.
+Without the flag, the command still prints JSON.
+
+Save the output from a successful run in a restricted release record.
+Complete the open checklist with sanitized evidence and explicit owner approval.
+The command does not update issues, verify staging, or sign off a release.
+
 ### Manual inspection
 
 Open a successful main push in Actions. Download both `publication-backend-N`
