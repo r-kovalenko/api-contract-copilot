@@ -10,7 +10,7 @@ Python coverage and JUnit results are saved as Actions artifacts. Coverage is re
 
 ## Delivery
 
-A push to `main` publishes images only after the tests and each container's smoke check pass. Images use immutable commit-SHA tags:
+A push to `main` publishes images only after the tests and each container's smoke check pass. Commit-SHA tags identify the build, but registry tags can move.
 
 - `ghcr.io/r-kovalenko/api-contract-copilot-backend:<sha>`
 - `ghcr.io/r-kovalenko/api-contract-copilot-frontend:<sha>`
@@ -20,6 +20,27 @@ A push to `main` publishes images only after the tests and each container's smok
 Registry authentication uses the job-scoped GitHub token. Pull requests build and test but do not log in or publish. Newly created GHCR packages may be private even when the source repository is public; authenticate to pull them or explicitly change package visibility if public distribution is desired.
 
 Container publication is continuous delivery, not deployment to a running server. No hosting service, production environment, billing resource, or deployment credential is configured. The deployment issue covers host selection, staging approval, database migrations, health checks, and rollback to a known image digest.
+
+## Publication evidence for staging
+
+For the Copilot backend and frontend, CI saves the Docker image ID from the
+running smoke container. After publishing, it pulls the commit tag, requires
+one matching GHCR repository digest, pulls that immutable reference and checks
+its local image ID against the saved ID. Docker errors, missing or ambiguous
+digests and mismatches fail the container job. A failed check can leave a tag
+in GHCR. Do not promote it.
+
+Open a successful main push in Actions. Download both `publication-backend-N`
+and `publication-frontend-N` for the same run and attempt N within seven days.
+Each contains a separate `publication.json`. Check the run ID, attempt, component
+and full commit against the trusted run. Use the `image` field containing
+`@sha256:` for promotion. The local `tested_image_id` is for comparison only.
+If a partial rerun leaves no matching pair, rerun all jobs before promotion.
+
+These records are unsigned. They provide evidence for #66 and do not authorize
+deployment. Staging still needs protected approval, scanning, verification of
+the ECR destination digests and health checks. Retain the previous verified
+pair separately with the task definition for rollback.
 
 ## Dependency updates
 
