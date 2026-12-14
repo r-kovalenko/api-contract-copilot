@@ -129,6 +129,12 @@ same-task upstream, verifies headers/body limits/streaming/invalid modes and cle
 up its containers. It pulls the existing Python base image if unavailable. It does
 not connect to AWS, a real database, or a model provider.
 
+For the staging target group, use HTTP GET `/api/ready` on port 8080 with
+success code 200. The proxy smoke test drives a synthetic backend through
+readiness 200 → 503 → 200 and checks that `/api/health` stays at 200.
+It verifies JSON bodies and status codes without following redirects. A static
+React fallback, cached success during an outage or rewritten error fails CI.
+
 CI runs backend regressions and the staging proxy smoke test in addition to the
 existing Compose-mode container checks. Passing tests do not establish live RDS,
 ALB authentication, certificate issuance, or security-group behavior.
