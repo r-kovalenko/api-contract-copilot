@@ -227,7 +227,7 @@ jobs:
       - name: Smoke test staging proxy with synthetic same-task upstream
         if: matrix.context == 'frontend'
         run: python3 scripts/smoke_staging_proxy.py --image "$IMAGE"
-      - name: Verify isolated PostgreSQL restore with the tested backend
+      - name: Verify PostgreSQL restore and backend configuration rollback
         if: matrix.context == 'backend'
         timeout-minutes: 5
         run: bash scripts/rehearse_restore.sh "$TESTED_IMAGE_ID"

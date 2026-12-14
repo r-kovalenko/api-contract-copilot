@@ -56,6 +56,8 @@ model cannot establish live answer quality or latency.
       container builds on the exact candidate. Record run links and image digests.
 - [ ] Confirm the [local restore rehearsal](aws-staging-architecture.md#local-restore-rehearsal)
       recovered the paused workflow and preserved the newer source revision.
+- [ ] Confirm the configuration rollback drill logged readiness 200 → 503 → 200
+      and the completed source workflow at revision 4.
 - [ ] Review any optional live evaluation separately with explicit cost approval.
 - [ ] Before staging, obtain the [AWS decisions](aws-staging-architecture.md),
       verify environment approvals, secret injection, authenticated access and
