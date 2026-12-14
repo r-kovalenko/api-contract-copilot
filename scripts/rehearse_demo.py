@@ -1,0 +1,148 @@
+"""Rehearse the three-repository API demo with a disposable local database."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+BACKEND = Path(__file__).resolve().parents[1] / "backend"
+PINS = {
+    "provider": "d38ce364596aab9b15605add5a22471f6e60d2ea",
+    "consumer": "d299b3043f56417b938f3e8eab28185bc575775a",
+}
+
+
+def run(*args, cwd=BACKEND, env=None, capture=False, timeout=300):
+    result = subprocess.run(
+        args,
+        cwd=cwd,
+        env=env,
+        timeout=timeout,
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE if capture else None,
+    )
+    return result.stdout.strip() if capture else None
+
+
+def install(root, requirements):
+    print(f"Installing {requirements.parent.name} dependencies", flush=True)
+    venv = root / ".venv"
+    run(sys.executable, "-m", "venv", venv)
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    run(
+        python,
+        "-m",
+        "pip",
+        "install",
+        "--no-compile",
+        "-q",
+        "-r",
+        requirements,
+        cwd=requirements.parent,
+        timeout=1200,
+    )
+    return str(python)
+
+
+def rehearse(root):
+    python = install(root, BACKEND / "requirements-dev.txt")
+    run(python, "install_oasdiff.py")
+    endpoints = {}
+    for name, revision in PINS.items():
+        path = root / name
+        url = f"https://github.com/r-kovalenko/api-{name}-demo.git"
+        run("git", "init", "-q", path)
+        run("git", "fetch", "--depth=1", url, revision, cwd=path)
+        run("git", "checkout", "--detach", revision, cwd=path)
+        endpoints[name] = {
+            "checkout": str(path),
+            "python": install(path, path / "requirements-runtime.txt"),
+        }
+
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k.upper()
+        in {
+            "PATH",
+            "HOME",
+            "TMP",
+            "TEMP",
+            "TMPDIR",
+            "SYSTEMROOT",
+            "USERPROFILE",
+            "LOCALAPPDATA",
+            "COMSPEC",
+            "PATHEXT",
+            "LANG",
+        }
+    }
+    env.update(
+        DEMO_MCP_ENDPOINTS=json.dumps(endpoints),
+        LLM_PROVIDER="fake",
+        LLM_ENABLE_LIVE="0",
+        REQUIRE_DATABASE_TESTS="1",
+        APP_ENV="local",
+    )
+    run(python, "-m", "app.demo_mcp_smoke", env=env)
+    container = run(
+        "docker",
+        "run",
+        "--rm",
+        "-d",
+        "-p",
+        "127.0.0.1::5432",
+        "-e",
+        "POSTGRES_DB=demo_test",
+        "-e",
+        "POSTGRES_PASSWORD=demo-only",
+        "pgvector/pgvector:pg17",
+        capture=True,
+    )
+    try:
+        port = run("docker", "port", container, "5432/tcp", capture=True).split(":")[-1]
+        env["TEST_DATABASE_URL"] = (
+            f"postgresql+psycopg://postgres:demo-only@127.0.0.1:{int(port)}/demo_test"
+        )
+        for _ in range(30):
+            try:
+                run(
+                    "docker",
+                    "exec",
+                    container,
+                    "pg_isready",
+                    "-q",
+                    "-h",
+                    "127.0.0.1",
+                    "-U",
+                    "postgres",
+                    "-d",
+                    "demo_test",
+                    timeout=5,
+                )
+                break
+            except subprocess.CalledProcessError:
+                time.sleep(1)
+        else:
+            raise RuntimeError("Demo database did not become ready")
+        run(
+            python,
+            "-m",
+            "pytest",
+            "-v",
+            "tests/test_database_integration.py",
+            "-k",
+            "real_demo_mcp_saved_analysis",
+            env=env,
+        )
+    finally:
+        run("docker", "rm", "-f", container, timeout=30)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="copilot-demo-") as directory:
+        rehearse(Path(directory).resolve())

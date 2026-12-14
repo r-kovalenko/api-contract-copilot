@@ -84,7 +84,7 @@ jobs:
         run: python install_oasdiff.py
       - name: Build Python wheel in an isolated build environment
         run: python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
-      - run: python -m pytest ../scripts/test_check_environment.py
+      - run: python -m pytest ../scripts/test_check_environment.py ../scripts/test_rehearse_demo.py
       - run: ruff check .
       - run: ruff format --check .
       - name: Offline retrieval and contract evaluation
