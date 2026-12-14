@@ -155,3 +155,29 @@ The test migrates and tears down that database. Run
 `python -m pytest tests/test_database_integration.py -k real_demo_mcp_saved_analysis -v`.
 Without the demo endpoints, local runs skip these three cases.
 
+
+## Optional live evaluation
+
+After merge, create a GitHub environment named `live-evaluation`. Restrict deployments to
+`main` and require reviewer approval. Store `OPENAI_API_KEY` as an environment secret.
+Set environment variables `OPENAI_MODEL`, `INPUT_RATE_CEILING` and `OUTPUT_RATE_CEILING`.
+Use current upper bounds for that model in **whole USD per million tokens**, rounded up.
+
+In Actions, choose **Optional live evaluation**, select main and enter `RUN`. Each new
+dispatch can incur charges. Reruns are skipped. The offline database and contract checks
+must pass before the key is supplied to the model step. PR tests use fake providers.
+
+One synthetic name-migration question uses the curated rename document. Before sending,
+the runner budgets two attempts, each with one input token per allowed request byte plus
+2,048 tokens of overhead and the provider output limit. Missing or invalid rates or a
+reservation above $0.10 stop the call. This estimate depends on the supplied rates and
+token assumptions. It cannot enforce provider billing or cumulative spend.
+
+Download the seven-day synthetic-evaluation artifact. In report.json, keyword_fixture_ms
+measures one top-five keyword lookup after indexing on the test database.
+keyword_under_ten_seconds is null if unavailable. This sample excludes setup and generation
+and does not measure end-to-end performance. In live.json, external_ms includes retries
+and external_outlier flags ten seconds or longer. Timing flags are advisory.
+A configuration_error, provider_error or unsupported answer fails the run. Passing requires
+nonempty verbatim excerpts with the expected citation and does not establish semantic accuracy.
+The live report omits prompts, replies, keys and exception messages.
