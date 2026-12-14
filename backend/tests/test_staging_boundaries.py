@@ -14,6 +14,7 @@ from sqlalchemy import make_url
 from sqlalchemy.exc import OperationalError
 
 from app.db import session
+from app.main import app as api
 from app.origin_guard import OriginGuard
 
 ORIGIN = "https://staging.example.com"
@@ -123,6 +124,73 @@ def ca_file(tmp_path):
     path = tmp_path / "synthetic-ca.pem"
     path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
     return path
+
+
+@pytest.fixture
+def deployed_api(monkeypatch, ca_file):
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("COPILOT_PUBLIC_ORIGIN", ORIGIN)
+    monkeypatch.setenv("COPILOT_DB_CA_FILE", str(ca_file))
+    monkeypatch.setenv("PGHOST", "compose")
+    monkeypatch.setenv("POSTGRES_PASSWORD", "synthetic-private")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    session.get_engine.cache_clear()
+    # Build middleware under the test configuration, then restore the local stack.
+    monkeypatch.setattr(api, "middleware_stack", None)
+    yield api
+    session.get_engine.cache_clear()
+
+
+@pytest.mark.parametrize("mode", ["staging", "production"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        None,
+        "",
+        "invalid-synthetic-private",
+        "postgresql://user@db/app",
+        "postgresql://:synthetic-private@db/app",
+        "postgresql://user:%20@db/app",
+        "postgresql://user:synthetic-private@db/app?password=other",
+        "postgresql://user:synthetic-private@db/app?user=other",
+        "postgresql://user:synthetic-private@db/app?dbname=other",
+    ],
+)
+def test_deployed_startup_requires_explicit_secret(deployed_api, monkeypatch, mode, value):
+    monkeypatch.setenv("APP_ENV", mode)
+    if value is not None:
+        monkeypatch.setenv("DATABASE_URL", value)
+    with pytest.raises(ValueError, match="DATABASE_URL secret") as error:
+        with TestClient(deployed_api):
+            pytest.fail("Invalid configuration reached startup")
+    assert "synthetic-private" not in str(error.value)
+
+
+def test_deployed_startup_checks_ca(deployed_api, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:synthetic-private@db/app")
+    monkeypatch.delenv("COPILOT_DB_CA_FILE")
+    with pytest.raises(ValueError, match="verified database TLS"):
+        with TestClient(deployed_api):
+            pytest.fail("Missing CA reached startup")
+
+
+def test_deployed_outage_affects_readiness_only(deployed_api, monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:synthetic%40private@db/app")
+    attempts = []
+
+    def unavailable(*args, **kwargs):
+        attempts.append(True)
+        raise OperationalError("", {}, Exception("synthetic-private"))
+
+    monkeypatch.setattr("sqlalchemy.engine.Engine.connect", unavailable)
+    with TestClient(deployed_api) as client:
+        assert session.get_engine().url.password == "synthetic@private"
+        assert client.get("/api/health").status_code == 200
+        assert not attempts
+        response = client.get("/api/ready")
+        assert response.status_code == 503
+        assert "synthetic-private" not in response.text
+        assert attempts
 
 
 @pytest.mark.parametrize("mode", ["staging", "production"])
@@ -250,6 +318,10 @@ def test_real_driver_checks_ca_and_hostname(monkeypatch, tmp_path, ca_file, trus
                                 startup.set()
                     except ssl.SSLError:
                         pass  # The negative cases deliberately reject the certificate.
+                    except ConnectionResetError as error:
+                        # Windows can reset the socket when libpq rejects the test CA.
+                        if trusted or getattr(error, "winerror", None) != 10054:
+                            raise
             except Exception as error:
                 errors.append(error)
 
@@ -261,8 +333,10 @@ def test_real_driver_checks_ca_and_hostname(monkeypatch, tmp_path, ca_file, trus
         engine = session.create_database_engine(url)
         try:
             # Successful TLS is followed by deliberate close: this is not a SQL server.
-            with pytest.raises(OperationalError):
+            with pytest.raises(OperationalError) as failure:
                 engine.connect()
+            if not trusted:
+                assert "certificate verify failed" in str(failure.value.orig).lower()
         finally:
             engine.dispose()
             thread.join(6)

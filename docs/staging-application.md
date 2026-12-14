@@ -13,13 +13,32 @@ deployment verification remain required in #66.
 | `APP_ENV` | Unset or `local` keeps the existing local preview | Explicit `staging` or `production`; unknown/empty values fail |
 | `COPILOT_PUBLIC_ORIGIN` | Not required | One canonical HTTPS DNS origin, e.g. `https://staging.example.com` |
 | `COPILOT_DB_CA_FILE` | Not required | Absolute path to a readable, valid PEM CA bundle mounted in the backend/migration container |
-| `DATABASE_URL` | Existing PostgreSQL configuration | Actual database DNS host; secret injected at runtime |
+| `DATABASE_URL` | Existing PostgreSQL configuration | PostgreSQL URL with username, password, database and actual database DNS host, injected at runtime |
 
 Deployment task definitions must set `APP_ENV` explicitly; the application cannot
 infer that an unset local configuration is exposed to the Internet. Existing Compose
 does not forward these deployment variables and remains a local-only preview.
 Restart processes after changing these settings; middleware and connection pools
 are initialized and cached during a process lifetime.
+
+## Startup and missing secrets
+
+In staging and production, FastAPI validates the database configuration during
+ASGI startup. Keep lifespan enabled. An absent or malformed URL, missing credentials
+or invalid CA stops startup before the API serves traffic. The API and online
+Alembic commands require their own complete `DATABASE_URL` values. Use separate
+runtime and migration roles. Compose settings such as `PGHOST` and
+`POSTGRES_PASSWORD` cannot replace a missing deployed secret.
+
+Percent-encode special characters in credentials and specify the port after the
+host if needed. Query parameters named `user`, `password`, `passfile`, `dbname`
+or `port` are rejected in deployed URLs. Correct the secret or mount and restart
+the affected process. Never copy the URL into logs or release evidence.
+
+Creating the engine does not contact PostgreSQL or authenticate the password.
+With valid configuration, an outage or rejected login leaves liveness available
+and returns HTTP 503 from readiness. Gate traffic on readiness. These checks
+do not provision Secrets Manager or confirm the permissions of a database role.
 
 ## Origin checks
 
