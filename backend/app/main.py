@@ -1,3 +1,6 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,6 +12,7 @@ from app.comparisons import router as comparisons_router
 from app.contracts import router as contracts_router
 from app.db.readiness import database_ready
 from app.db.session import get_engine
+from app.deployment import deployed
 from app.documents import router as documents_router
 from app.embeddings import router as embeddings_router
 from app.events import router as events_router
@@ -22,7 +26,16 @@ from app.tasks import router as tasks_router
 from app.telemetry import TraceRequests
 from app.workflows import router as workflows_router
 
-app = FastAPI(title="API Contract Copilot", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if deployed():
+        # Validate injected settings and CA without connecting. Readiness probes connectivity.
+        get_engine()
+    yield
+
+
+app = FastAPI(title="API Contract Copilot", version="0.1.0", lifespan=lifespan)
 app.add_middleware(ProjectBodyLimit)
 app.add_middleware(OriginGuard)
 app.add_middleware(TraceRequests)

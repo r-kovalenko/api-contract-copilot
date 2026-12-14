@@ -16,9 +16,19 @@ from app.deployment import deployed
 def database_url() -> URL:
     """Read server-only settings without including credentials in validation errors."""
     value = os.environ.get("DATABASE_URL")
+    require_secret = deployed()
     try:
         if value:
             url = make_url(value)
+            if require_secret and (
+                not (url.username or "").strip()
+                or not (url.password or "").strip()
+                or not (url.database or "").strip()
+                or {"user", "password", "passfile", "dbname", "port"}.intersection(url.query)
+            ):
+                raise ValueError("Invalid database secret")
+        elif require_secret:
+            raise ValueError("Missing database secret")
         elif os.environ.get("PGHOST") and os.environ.get("POSTGRES_PASSWORD"):
             url = URL.create(
                 "postgresql+psycopg",
@@ -34,6 +44,8 @@ def database_url() -> URL:
             raise ValueError("Unsupported database URL")
         return url.set(drivername="postgresql+psycopg")
     except (ArgumentError, ValueError, TypeError):
+        if require_secret:
+            raise ValueError("Configure a complete PostgreSQL DATABASE_URL secret") from None
         raise ValueError(
             "Configure a valid PostgreSQL DATABASE_URL or Compose database settings"
         ) from None
