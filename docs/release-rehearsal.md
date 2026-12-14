@@ -54,6 +54,8 @@ model cannot establish live answer quality or latency.
       compatibility tests on those revisions, including the expected legacy break.
 - [ ] Verify the rehearsal, browser flow, offline evaluation, security checks and
       container builds on the exact candidate. Record run links and image digests.
+- [ ] Confirm the [local restore rehearsal](aws-staging-architecture.md#local-restore-rehearsal)
+      recovered the paused workflow and preserved the newer source revision.
 - [ ] Review any optional live evaluation separately with explicit cost approval.
 - [ ] Before staging, obtain the [AWS decisions](aws-staging-architecture.md),
       verify environment approvals, secret injection, authenticated access and

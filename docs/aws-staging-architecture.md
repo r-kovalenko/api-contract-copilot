@@ -152,6 +152,30 @@ database until verification and a documented retention decision. Record actual
 recovery times and the latest restorable time. Terraform state versions do not
 back up database contents. [RDS recovery](https://docs.aws.amazon.com/AmazonRDS/latest/gettingstartedguide/managing-backup-restore.html)
 
+### Local restore rehearsal
+
+The backend container job runs this drill before publishing its image. To repeat
+from the repository root in Bash with Docker Linux containers and OpenSSL, run
+
+```sh
+docker build -t copilot-recovery-test backend
+bash scripts/rehearse_restore.sh copilot-recovery-test
+```
+
+The script starts two disposable PostgreSQL 17 servers with pgvector and no
+external network or published ports. It migrates only the source, seeds a
+synthetic project, session and paused workflow, and takes a logical backup.
+It advances the source workflow before restoring the archive transactionally
+into the empty second server. The backend image checks migration heads,
+pgvector and the saved workflow. Expect source revision 4 and restored revision 3.
+The reported time covers restore and verification only.
+
+Failed startup, dump, restore or validation stops the job. The exit trap removes
+both disposable servers and their anonymous volumes. After a hard interruption,
+inspect Docker for leftover drill containers before retrying. No external database
+URL is accepted and no archive is uploaded. This exercise leaves RDS point-in-time
+recovery, approval replay, live cutover, rollback and staging RPO/RTO unverified.
+
 For code rollback, retain the previous task definition and both image digests.
 Use backward-compatible expand/contract migrations so the previous release still
 runs. A failed migration blocks rollout; restarting old containers does not undo
