@@ -1,6 +1,21 @@
 """Explicit runtime mode; unknown values must never silently disable safeguards."""
 
 import os
+import re
+
+
+def valid_public_origin(origin: str) -> bool:
+    return len(origin) <= 261 and bool(
+        re.fullmatch(
+            r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
+            r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?",
+            origin,
+        )
+    )
+
+
+def valid_openai_model(model: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}", model))
 
 
 def deployed() -> bool:

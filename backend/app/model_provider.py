@@ -3,13 +3,13 @@
 import asyncio
 import json
 import os
-import re
 import threading
 from typing import Protocol
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, model_validator
 
+from app.deployment import valid_openai_model
 from app.telemetry import metric, traced
 
 MAX_REQUEST_BYTES = 16000
@@ -114,7 +114,7 @@ class OpenAIProvider:
     ):
         if not api_key.get_secret_value().strip():
             raise ProviderError("missing_credentials")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,99}", model):
+        if not valid_openai_model(model):
             raise ProviderError("invalid_model")
         self._api_key = api_key
         self._model = model
