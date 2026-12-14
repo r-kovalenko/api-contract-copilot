@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import os
+import time
 from pathlib import Path
 
 from alembic.config import Config
@@ -32,6 +33,8 @@ from evaluation.metrics import (
 
 
 class Report(ResultModel):
+    keyword_fixture_ms: float | None = None
+    keyword_under_ten_seconds: bool | None = None
     schema_version: int = 1
     dataset_version: str
     dataset_sha256: str
@@ -64,6 +67,7 @@ def evaluate(engine: Engine, data: Dataset) -> Report:
         with session_scope(engine) as session:
             index_document(session, doc.project_id, saved.id, provider)
     retrieval = []
+    fixture_seconds = None
     for case in data.retrieval_cases:
         allowed = {
             d.source_id
@@ -79,10 +83,13 @@ def evaluate(engine: Engine, data: Dataset) -> Report:
         for mode in ("keyword", "hybrid"):
             error = None
             try:
+                started = time.monotonic()
                 result = KnowledgeSearch(engine, case.project_id, provider).search(
                     case.request.model_copy(update={"mode": mode, "limit": 5})
                 )
                 returned = [hit.source_id for hit in result.hits]
+                if case.id == "name-migration" and mode == "keyword":
+                    fixture_seconds = time.monotonic() - started
             except KnowledgeError:
                 returned, error = [], "retrieval_unavailable"
             retrieval.append(score_retrieval(case, mode, returned, allowed, error))
@@ -105,6 +112,10 @@ def evaluate(engine: Engine, data: Dataset) -> Report:
     summaries = summarize(retrieval)
     passed = all(r.passed for r in summaries) and all(c.passed for c in contracts)
     return Report(
+        keyword_fixture_ms=round(fixture_seconds * 1000, 3)
+        if fixture_seconds is not None
+        else None,
+        keyword_under_ten_seconds=fixture_seconds < 10 if fixture_seconds is not None else None,
         dataset_version=data.dataset_version,
         dataset_sha256=hashlib.sha256(data.model_dump_json().encode()).hexdigest(),
         engine_version=data.oasdiff_version,
