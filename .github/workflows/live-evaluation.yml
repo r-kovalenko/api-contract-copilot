@@ -1,0 +1,62 @@
+name: Optional live evaluation
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type RUN to authorize one billed synthetic evaluation
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency: live-evaluation
+jobs:
+  evaluate:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'RUN' && github.run_attempt == 1
+    environment: live-evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: copilot
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: evaluation_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U copilot -d evaluation_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python install_oasdiff.py
+      - name: Check offline retrieval and contract baseline first
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://copilot:ci-only-not-a-secret@127.0.0.1:5432/evaluation_test
+        run: python -m evaluation.run
+      - name: Evaluate the synthetic name migration
+        env:
+          LIVE_CONFIRM: ${{ inputs.confirm }}
+          LLM_ENABLE_LIVE: '1'
+          LLM_PROVIDER: openai
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+          INPUT_RATE_CEILING: ${{ vars.INPUT_RATE_CEILING }}
+          OUTPUT_RATE_CEILING: ${{ vars.OUTPUT_RATE_CEILING }}
+        run: python -m evaluation.live
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: synthetic-evaluation
+          retention-days: 7
+          path: |
+            backend/evaluation-results/report.json
+            backend/evaluation-results/live.json

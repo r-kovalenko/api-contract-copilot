@@ -340,3 +340,5 @@ reload and reconnect behavior. Saved notes do not trigger automatic assistant re
 Migration `0014_mcp_tool_evidence` extends the `ToolRun` operation constraint for bounded demo evidence. See [MCP analysis configuration and rollback limits](docs/mcp-analysis.md).
 
 [Content-free workflow tracing](docs/tracing.md) correlates API responses, saved analyses, tool attempts and SSE events. Migration `0015_trace_correlation` adds nullable trace IDs to four existing tables; no telemetry exporter is enabled by default.
+
+[Optional live evaluation](docs/evaluation.md#optional-live-evaluation) runs one billed synthetic case only after manual confirmation on main. PR checks remain offline for model calls.
