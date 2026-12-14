@@ -226,6 +226,8 @@ Database tests use a **disposable, initially empty PostgreSQL database whose nam
 
 Pull requests run Python lint/format checks, pytest, frontend type checks/tests/build, and container build/smoke tests. The `CI` check summarizes all jobs. Test reports are uploaded as artifacts. Main-branch pushes also publish tested container images to GHCR tagged by the full Git commit SHA. No paid model calls or deployment credentials are required for CI.
 
+Before staging review, [verify the backend and frontend image digests](docs/ci-cd.md#check-a-candidate-before-staging-review) against a successful main CI run.
+
 See [delivery details](docs/ci-cd.md), [contribution guidance](CONTRIBUTING.md), and the [implementation backlog](docs/backlog.json). Dependency versions are locked in `requirements-dev.txt`, `requirements-runtime.txt`, and `package-lock.json`. GitHub Actions are pinned to reviewed release commits; Dependabot proposes weekly updates.
 
 ## Requirements and architecture

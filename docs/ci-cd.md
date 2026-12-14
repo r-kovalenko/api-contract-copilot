@@ -30,6 +30,29 @@ its local image ID against the saved ID. Docker errors, missing or ambiguous
 digests and mismatches fail the container job. A failed check can leave a tag
 in GHCR. Do not promote it.
 
+### Check a candidate before staging review
+
+Use Python 3.12 and an authenticated GitHub CLI (`gh` on PATH) with read access
+to Actions. From the repository root, replace the two arguments with the numeric
+CI run ID from its Actions URL and the full lowercase SHA you intend to release.
+
+```sh
+python scripts/staging_preflight.py RUN_ID COMMIT_SHA
+```
+
+The command reads the Copilot repository on github.com. It checks the workflow
+path, source repository, main push, successful completion and exact commit before
+downloading both records into temporary directories. It checks the run again
+afterwards to catch reruns. Success prints one JSON object with the commit, run,
+attempt and two digest references. An incomplete run, expired artifact, missing
+access or mismatched pair exits nonzero without printing a partial candidate.
+Recheck the intended SHA and run, then retry after CI finishes. If evidence has
+expired, obtain a fresh complete main publication. A historical successful run
+can also be checked for rollback. This command does not check current registry
+availability, contact AWS, verify signatures or grant deployment approval.
+
+### Manual inspection
+
 Open a successful main push in Actions. Download both `publication-backend-N`
 and `publication-frontend-N` for the same run and attempt N within seven days.
 Each contains a separate `publication.json`. Check the run ID, attempt, component
