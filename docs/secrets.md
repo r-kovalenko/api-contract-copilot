@@ -12,9 +12,12 @@ In the main Copilot repository, prepare these names:
 | --- | --- | --- |
 | `DATABASE_URL` | Environment secret | Backend database connection string, including its password |
 | `OPENAI_API_KEY` | Environment secret | Required only when the selected provider is OpenAI |
-| `ANTHROPIC_API_KEY` | Environment secret | Required only when the selected provider is Anthropic |
-| `LLM_PROVIDER` | Environment variable | `openai` or `anthropic`; defaults to `openai` |
-| `APP_ENV` | Environment variable | `staging` or `production` |
+| `LLM_PROVIDER` | Environment variable | Defaults to `fake`. Set `openai` only for approved live use |
+| `LLM_ENABLE_LIVE` | Environment variable | Defaults to `0` for fake. OpenAI requires `1` |
+| `OPENAI_MODEL` | Environment variable | Required only for OpenAI |
+| `APP_ENV` | Environment variable | Must match the selected `staging` or `production` environment |
+| `COPILOT_PUBLIC_ORIGIN` | Environment variable | Canonical HTTPS origin without a trailing slash |
+| `COPILOT_DB_CA_FILE` | Environment variable | Absolute Linux path to the reviewed CA bundle inside the task |
 
 Only add the provider key you use. Demo repositories use synthetic fixtures and need no model or database credentials. Do not copy production keys into demos.
 
@@ -22,8 +25,9 @@ CLI alternative: run these locally; `gh secret set` prompts for the value withou
 
 ```sh
 gh secret set DATABASE_URL --repo r-kovalenko/api-contract-copilot --env staging
-gh secret set OPENAI_API_KEY --repo r-kovalenko/api-contract-copilot --env staging
-gh variable set LLM_PROVIDER --body openai --repo r-kovalenko/api-contract-copilot --env staging
+gh variable set APP_ENV --body staging --repo r-kovalenko/api-contract-copilot --env staging
+gh variable set COPILOT_PUBLIC_ORIGIN --repo r-kovalenko/api-contract-copilot --env staging
+gh variable set COPILOT_DB_CA_FILE --repo r-kovalenko/api-contract-copilot --env staging
 ```
 
 Repeat for `production` with different credentials. No placeholder or real secret values are created by repository setup. GitHub will not return secret values after they are saved.
@@ -42,7 +46,9 @@ Its ARN and AWS region are future environment variables, not secrets. No live AW
 workflow is enabled yet. AWS runtime secrets will use Secrets Manager; the
 foundation does not copy existing GitHub secrets or create secret values.
 
-In the main Copilot repository, the manual **Check environment configuration** workflow runs only from `main`, requires the selected environment review, and checks that required names are nonempty. It never prints values, connects to a database, calls a model, or deploys anything. Its presence check does not prove credentials are valid. Ordinary CI never receives these secrets.
+In Actions, run **Check environment configuration** from `main`, select the protected environment and complete its required review. The check reports only invalid setting names. Correct them in that environment and rerun. The default fake provider needs no API key. The workflow passes the OpenAI key only for an explicit OpenAI live configuration. Anthropic is unsupported.
+
+The check validates the target, origin, CA path format and provider settings. It checks only that required secrets contain nonblank text. It cannot verify the database URL, credentials, actual mount or connectivity. Backend startup and readiness perform separate checks. The workflow never connects to a database, calls a model or deploys anything. Ordinary CI uses synthetic values.
 
 In a future deployment job, bind `environment: staging` or `environment: production`, inject `${{ secrets.NAME }}` into only the step that needs it, and pass it to the hosting provider's server-side secret store. Prefer OIDC for cloud authentication instead of a persistent cloud access key. Configure the trust policy for the exact repository and environment once the host is chosen.
 

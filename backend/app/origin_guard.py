@@ -1,12 +1,11 @@
 """CSRF boundary for deployed browser mutations; not authentication."""
 
 import os
-import re
 
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.deployment import deployed
+from app.deployment import deployed, valid_public_origin
 
 
 class OriginGuard:
@@ -16,14 +15,7 @@ class OriginGuard:
         if deployed():
             origin = os.environ.get("COPILOT_PUBLIC_ORIGIN", "")
             # A canonical HTTPS DNS origin, no credentials/path/query/port aliases.
-            if (
-                not re.fullmatch(
-                    r"https://(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
-                    r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?",
-                    origin,
-                )
-                or len(origin) > 261
-            ):
+            if not valid_public_origin(origin):
                 raise ValueError("Configure COPILOT_PUBLIC_ORIGIN as a canonical HTTPS origin")
             self.origin = origin.encode("ascii")
 

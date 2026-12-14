@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (inputs.environment == 'staging' || inputs.environment == 'production')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment:
@@ -24,10 +24,15 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Validate names without printing values
+      - name: Validate deployment settings without printing values
         env:
-          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          TARGET_ENVIRONMENT: ${{ inputs.environment }}
+          APP_ENV: ${{ vars.APP_ENV }}
+          COPILOT_PUBLIC_ORIGIN: ${{ vars.COPILOT_PUBLIC_ORIGIN }}
+          COPILOT_DB_CA_FILE: ${{ vars.COPILOT_DB_CA_FILE }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'fake' }}
+          LLM_ENABLE_LIVE: ${{ vars.LLM_ENABLE_LIVE || '0' }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: python scripts/check_environment.py
+          OPENAI_API_KEY: ${{ vars.LLM_PROVIDER == 'openai' && vars.LLM_ENABLE_LIVE == '1' && secrets.OPENAI_API_KEY || '' }}
+        run: python backend/check_environment.py
