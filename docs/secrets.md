@@ -42,7 +42,13 @@ same TLS safeguards. Local Compose keeps its existing local configuration.
 
 The [AWS foundation](aws-foundation.md) prepares an OIDC image-publishing role
 scoped to this repository's protected `staging` environment and two ECR repositories.
-Its ARN and AWS region are future environment variables, not secrets. No live AWS
+The separate scan review role uses the same staging trust and only grants
+[`ecr:DescribeImageScanFindings`](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ecr.html)
+on those two repositories. After provisioning, use the `scan_review_role_arn`
+output as the protected staging variable `AWS_SCAN_REVIEW_ROLE_ARN`. Use this
+role for review jobs without publishing credentials. Both roles trust the same
+environment, so review workflow changes and restrict staging access to main.
+Role ARNs and AWS region are future environment variables. No live AWS
 workflow is enabled yet. AWS runtime secrets will use Secrets Manager; the
 foundation does not copy existing GitHub secrets or create secret values.
 

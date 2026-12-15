@@ -46,10 +46,8 @@ resource "aws_ecr_lifecycle_policy" "app" {
   }] })
 }
 
-resource "aws_iam_role" "github_publish" {
-  name                 = "${local.prefix}-github-publish"
-  max_session_duration = 3600
-  assume_role_policy = jsonencode({
+locals {
+  staging_trust = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
@@ -59,6 +57,31 @@ resource "aws_iam_role" "github_publish" {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
         "token.actions.githubusercontent.com:sub" = "repo:r-kovalenko/api-contract-copilot:environment:staging"
       } }
+    }]
+  })
+}
+
+resource "aws_iam_role" "github_publish" {
+  name                 = "${local.prefix}-github-publish"
+  max_session_duration = 3600
+  assume_role_policy   = local.staging_trust
+}
+
+resource "aws_iam_role" "scan_review" {
+  name                 = "${local.prefix}-scan-review"
+  max_session_duration = 3600
+  assume_role_policy   = local.staging_trust
+}
+
+resource "aws_iam_role_policy" "scan_review" {
+  name = "read-project-scan-findings"
+  role = aws_iam_role.scan_review.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["ecr:DescribeImageScanFindings"]
+      Resource = local.repository_arns
     }]
   })
 }
