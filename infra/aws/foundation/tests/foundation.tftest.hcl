@@ -18,6 +18,21 @@ run "restricted_identity_and_images" {
   command = plan
   assert {
     condition = (
+      aws_iam_role.scan_review.name != aws_iam_role.github_publish.name &&
+      aws_iam_role.scan_review.max_session_duration == 3600 &&
+      aws_iam_role.scan_review.assume_role_policy == aws_iam_role.github_publish.assume_role_policy &&
+      length(jsondecode(aws_iam_role_policy.scan_review.policy).Statement) == 1 &&
+      jsondecode(aws_iam_role_policy.scan_review.policy).Statement[0].Effect == "Allow" &&
+      jsondecode(aws_iam_role_policy.scan_review.policy).Statement[0].Action == ["ecr:DescribeImageScanFindings"] &&
+      toset(jsondecode(aws_iam_role_policy.scan_review.policy).Statement[0].Resource) == toset([
+        "arn:aws:ecr:us-east-1:123456789012:repository/api-contract-copilot-staging/backend",
+        "arn:aws:ecr:us-east-1:123456789012:repository/api-contract-copilot-staging/frontend"
+      ])
+    )
+    error_message = "Review sessions must only read findings for the two staging repositories."
+  }
+  assert {
+    condition = (
       jsondecode(aws_iam_role.github_publish.assume_role_policy).Statement[0].Condition.StringEquals == {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
         "token.actions.githubusercontent.com:sub" = "repo:r-kovalenko/api-contract-copilot:environment:staging"

@@ -1,3 +1,8 @@
+output "scan_review_role_arn" {
+  description = "Future protected staging variable AWS_SCAN_REVIEW_ROLE_ARN."
+  value       = aws_iam_role.scan_review.arn
+}
+
 output "github_publish_role_arn" {
   description = "Future staging environment variable AWS_PUBLISH_ROLE_ARN."
   value       = aws_iam_role.github_publish.arn
