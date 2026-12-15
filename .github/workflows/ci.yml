@@ -227,6 +227,10 @@ jobs:
       - name: Smoke test staging proxy with synthetic same-task upstream
         if: matrix.context == 'frontend'
         run: python3 scripts/smoke_staging_proxy.py --image "$IMAGE"
+      - name: Verify staging startup rejects missing runtime configuration
+        if: matrix.context == 'backend'
+        timeout-minutes: 3
+        run: bash scripts/check_staging_startup.sh "$TESTED_IMAGE_ID"
       - name: Verify PostgreSQL restore and backend configuration rollback
         if: matrix.context == 'backend'
         timeout-minutes: 5
