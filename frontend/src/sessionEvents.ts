@@ -1,7 +1,23 @@
 import { choice, id, integer, list, object, states, text } from './workflowApi';
 
 export const kinds = ['message', 'plan', 'source', 'tool', 'report', 'approval', 'workflow', 'task', 'error'] as const;
-export type Activity = { kind: typeof kinds[number]; sequence: number; label: string; resourceId: string };
+export type Activity = {
+  kind: typeof kinds[number]; sequence: number; label: string; resourceId: string;
+  status?: string; revision?: number; consumed?: boolean;
+};
+export function alreadyDisplayed(event: Activity, session: string, saved: {
+  messages: { id: string }[];
+  workflow: { status: string; revision: number };
+  approval: { status: string; consumed: boolean } | null;
+}) {
+  if (event.kind === 'message') return saved.messages.some(row => row.id === event.resourceId);
+  if (event.resourceId !== session) return false;
+  if (event.kind === 'workflow') {
+    return event.revision === saved.workflow.revision && event.status === saved.workflow.status;
+  }
+  return event.kind === 'approval' && saved.approval !== null &&
+    saved.approval.status === event.status && saved.approval.consumed === event.consumed;
+}
 export function parseEvent(raw: string, kind: string, cursor: string, project: string, session: string): Activity {
   if (raw.length > 16384) throw new Error('Event too large');
   const row = object(JSON.parse(raw)), data = object(row.data);
@@ -26,7 +42,10 @@ export function parseEvent(raw: string, kind: string, cursor: string, project: s
     case 'report': label = 'Impact report saved'; break;
     case 'task': label = 'Internal migration task saved'; break;
   }
-  return { kind: type, sequence, label, resourceId };
+  const event = { kind: type, sequence, label, resourceId };
+  if (type === 'workflow') return { ...event, status: text(data.status), revision: integer(data.revision) };
+  if (type === 'approval') return { ...event, status: text(data.status), consumed: data.consumed === true };
+  return event;
 }
 
 export function subscribeSession(project: string, session: string, onEvent: (event: Activity) => void, onStatus: (status: string) => void) {
