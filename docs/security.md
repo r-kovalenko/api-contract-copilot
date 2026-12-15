@@ -1,5 +1,16 @@
 # Security baseline
 
+## Runtime image checks
+
+Before the application smoke tests, CI checks each final image with
+`python scripts/check_runtime_image.py IMAGE`. The image must declare a user
+and return a nonzero numeric UID from an isolated `id -u` run. The check rejects
+known database, model, registry, GitHub and AWS credential names in image
+environment defaults, including their VITE-prefixed forms. Docker failures,
+missing metadata and unavailable identity tools fail the job. Captured settings
+are never printed. This check does not inspect layer contents, compiled bundles,
+arbitrary variable names or runtime overrides. Keep the separate secret scans.
+
 This is the project control baseline, not a certification. The current application is a learning scaffold. Controls for future upload, RAG, MCP, approval, and authentication features must be implemented and tested with those features; automated scans do not establish that they already exist.
 
 Use [OWASP ASVS 5.0](https://owasp.org/projects/asvs) to define verifiable application requirements, [API Security Top 10 2023](https://owasp.org/API-Security/editions/2023/en/0x11-t10/) for API abuse cases, and [LLM Top 10 2025](https://genai.owasp.org/llm-top-10/) for model and retrieval risks. These references guide the project-specific controls below.

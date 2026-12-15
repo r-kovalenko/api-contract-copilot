@@ -13,7 +13,47 @@ const plan: Plan = { id: planId, steps: [{ order: 1, instruction: markup, source
 const rawPlan = { id: planId, project_id: p, analysis_id: a, plan: { schema_version: 1, status: 'needs_review', provider: 'offline', steps: plan.steps, test_checklist: plan.tests, open_questions: plan.questions, evidence_gaps: plan.gaps, proposed_task: task } };
 function rawApproval(status = 'pending', revision = 1) { return { approval: { session_id: s, project_id: p, plan_id: planId, principal: 'local-operator', payload: { version: 1, operation: 'create_migration_task', project_id: p, session_id: s, plan_id: planId, principal: 'local-operator', task }, digest: approval.digest, status, expires_at: new Date(approval.expires).toISOString(), consumed_at: null }, workflow: { ...approval.workflow, project_id: p, session_id: s, revision } }; }
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+it('keeps plan generation available for an already loaded message but refreshes unseen messages', async () => {
+  const user = userEvent.setup();
+  const stream = new EventTarget();
+  vi.stubGlobal('EventSource', class {
+    addEventListener = stream.addEventListener.bind(stream);
+    close() {}
+  });
+  let reads = 0;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.endsWith('/workflow')) {
+      reads++;
+      return json({ ...rawApproval().workflow, status: 'running' });
+    }
+    if (url.endsWith('/approval') || url.endsWith('/migration-task')) return json({}, 404);
+    if (url.includes('/messages?')) return json([{ id: a, role: 'user', content: 'saved' }]);
+    if (url.includes('/tool-runs?') || url.includes('/migration-plans?')) return json([]);
+    return json([{ id: s, project_id: p, title: 'Review session' }]);
+  });
+  render(<WorkflowWorkspace project={p} analysis={a} />);
+  await screen.findByRole('option', { name: /Review session/ });
+  await user.selectOptions(screen.getByLabelText('Recent project sessions'), s);
+  const generate = await screen.findByRole('button', { name: 'Generate migration plan' }) as HTMLButtonElement;
+  const before = reads;
+  vi.useFakeTimers();
+  async function notify(sequence: number, resource: string) {
+    await act(async () => {
+      stream.dispatchEvent(new MessageEvent('message', {
+        data: JSON.stringify({ project_id: p, session_id: s, analysis_id: a, sequence,
+          created_at: new Date().toISOString(), data: { kind: 'message', resource_id: resource, sequence } }),
+        lastEventId: `${p}:session.${s}:${sequence}`,
+      }));
+      await vi.advanceTimersByTimeAsync(151);
+    });
+  }
+  await notify(1, a);
+  expect(reads).toBe(before);
+  expect(generate.disabled).toBe(false);
+  await notify(2, planId);
+  expect(reads).toBe(before + 1);
+});
 it('escapes plan/proposal markup and requires explicit review before approval', async () => {
   const user = userEvent.setup(), decide = vi.fn(async () => {});
   render(<><PlanCard plan={plan} /><ApprovalCard approval={approval} disabled={false} taskId={null} onDecision={decide} onExecute={vi.fn()} /></>);
