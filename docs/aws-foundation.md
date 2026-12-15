@@ -73,6 +73,27 @@ or evaluate enhanced scans. Obtain fresh results from the trusted account.
 This command is a manual review step until staging delivery is wired up.
 CI tests synthetic responses only. It never requests AWS credentials for these tests.
 
+### Review both images for one release
+
+Save fresh, complete basic scan responses for both components in restricted
+files outside the checkout. Use the [candidate check](ci-cd.md#check-a-candidate-before-staging-review)
+to supply the commit and verified GHCR digests directly. In Bash, set the CI
+run ID, full commit SHA, account ID and paths to both files before running
+
+```bash
+set -o pipefail
+python scripts/staging_preflight.py "$RUN_ID" "$COMMIT_SHA" |
+  python backend/check_release_scans.py "$REGISTRY" \
+    --backend "$BACKEND_REPORT" --frontend "$FRONTEND_REPORT"
+```
+
+Use the default JSON output from preflight. The pair check retains the source
+commit, run and attempt with both sanitized summaries. Exit 1 blocks the pair
+if either image has high or critical findings. Missing, swapped or inconsistent
+evidence produces exit 2 without a partial summary. Stop on any pipeline failure.
+The check assumes promotion preserved both digests. It trusts its input files
+and stdin and does not verify AWS provenance, freshness or deployment approval.
+
 ## Validate without an AWS account
 
 Install Terraform **1.17.3** from [HashiCorp releases](https://releases.hashicorp.com/terraform/1.17.3/)
