@@ -1,10 +1,45 @@
 import io
 import json
 import sys
+from datetime import UTC, datetime
 
 import pytest
 
-from check_ecr_scan import MAX_BYTES, evaluate, main
+from check_ecr_scan import MAX_BYTES, evaluate, main, require_fresh
+
+NOW = datetime(2026, 1, 2, tzinfo=UTC)
+TIMES = {
+    "imageScanCompletedAt": "2026-01-02T01:00:00+01:00",
+    "vulnerabilitySourceUpdatedAt": datetime(2026, 1, 1, tzinfo=UTC).timestamp(),
+}
+
+
+def test_age_limit_includes_boundary_and_normalizes_offsets():
+    require_fresh(TIMES, 24, NOW)
+
+
+@pytest.mark.parametrize("field", TIMES)
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "2025-12-31T23:59:59Z",
+        "2026-01-02T00:00:01Z",
+        "2026-01-01T12:00:00",
+        "invalid",
+        True,
+        None,
+    ],
+)
+def test_bad_evidence_times(field, bad):
+    with pytest.raises(ValueError):
+        require_fresh({**TIMES, field: bad}, 24, NOW)
+
+
+@pytest.mark.parametrize("hours", [0, -1])
+def test_nonpositive_limit(hours):
+    with pytest.raises(ValueError):
+        require_fresh(TIMES, hours, NOW)
+
 
 REGISTRY = "123456789012"
 DIGEST = "sha256:" + "a" * 64

@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from collections import Counter
+from datetime import UTC, datetime, timedelta
 
 MAX_BYTES = 16 * 1024 * 1024
 LEVELS = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL", "UNDEFINED")
@@ -19,7 +20,25 @@ def unique_fields(pairs):
     return result
 
 
-def evaluate(raw: bytes, registry: str, component: str, digest: str) -> dict:
+def require_fresh(scan: dict, hours: int, now: datetime) -> None:
+    if hours <= 0:
+        raise ValueError("Expected a positive review window")
+    limit = timedelta(hours=hours)
+    for field in ("imageScanCompletedAt", "vulnerabilitySourceUpdatedAt"):
+        value = scan[field]
+        if type(value) in (int, float):
+            timestamp = datetime.fromtimestamp(value, UTC)
+        elif isinstance(value, str):
+            timestamp = datetime.fromisoformat(value)
+        else:
+            raise ValueError("Invalid scan timestamp")
+        if timestamp.tzinfo is None or not timedelta(0) <= now - timestamp <= limit:
+            raise ValueError("Scan evidence outside review window")
+
+
+def evaluate(
+    raw: bytes, registry: str, component: str, digest: str, max_age_hours: int | None = None
+) -> dict:
     if (
         len(raw) > MAX_BYTES
         or not re.fullmatch(r"[0-9]{12}", registry)
@@ -38,6 +57,8 @@ def evaluate(raw: bytes, registry: str, component: str, digest: str) -> dict:
     ):
         raise ValueError("Incomplete or mismatched scan")
     scan = report["imageScanFindings"]
+    if max_age_hours is not None:
+        require_fresh(scan, max_age_hours, datetime.now(UTC))
     counts = scan["findingSeverityCounts"]
     findings = scan["findings"]
     if (
@@ -51,6 +72,7 @@ def evaluate(raw: bytes, registry: str, component: str, digest: str) -> dict:
     if observed != Counter(counts):
         raise ValueError("Finding totals differ")
     return {
+        "max_age_hours": max_age_hours,
         "component": component,
         "digest": digest,
         "counts": {level: observed[level] for level in LEVELS},
@@ -63,12 +85,17 @@ def main() -> int:
     parser.add_argument("registry")
     parser.add_argument("component", choices=("backend", "frontend"))
     parser.add_argument("digest")
+    parser.add_argument("--max-age-hours", type=int)
     args = parser.parse_args()
     try:
         result = evaluate(
-            sys.stdin.buffer.read(MAX_BYTES + 1), args.registry, args.component, args.digest
+            sys.stdin.buffer.read(MAX_BYTES + 1),
+            args.registry,
+            args.component,
+            args.digest,
+            args.max_age_hours,
         )
-    except (KeyError, TypeError, ValueError, RecursionError, OSError):
+    except (KeyError, TypeError, ValueError, RecursionError, OSError, OverflowError):
         parser.error("Missing, inconsistent or unsupported ECR basic scan evidence")
     print(json.dumps(result))
     return int(result["blocked"])
