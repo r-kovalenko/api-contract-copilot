@@ -3,11 +3,17 @@
 set -euo pipefail
 image=${1:?Provide the built backend image}
 [[ "$image" != -* ]] || exit 2
+image=$(docker image inspect --format '{{.Id}}' "$image")
+[[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
 source_id=''
 target_id=''
+api_id=''
 cleanup() {
-  if [[ -n "$target_id" ]]; then docker rm -fv "$target_id" >/dev/null; fi
-  if [[ -n "$source_id" ]]; then docker rm -fv "$source_id" >/dev/null; fi
+  local result=0 id
+  for id in "$api_id" "$target_id" "$source_id"; do
+    if [[ -n "$id" ]]; then docker rm -fv "$id" >/dev/null || result=1; fi
+  done
+  return "$result"
 }
 trap cleanup EXIT
 
@@ -76,3 +82,63 @@ PY
 revision=$(docker exec "$source_id" psql -XAt -U postgres -d restore_test -c 'SELECT revision FROM workflow_states')
 [[ "$revision" == 4 ]]
 echo "Restore verified in ${SECONDS}s including backend checks. Source revision 4, restored revision 3."
+
+# Exercise configuration rollback against the newer source, never the restored copy.
+check_rollout() {
+  local database=$1 expected=$2
+  api_id=$(docker run -d --network "container:$source_id" -e PGHOST=127.0.0.1 \
+    -e POSTGRES_USER=postgres -e POSTGRES_DB="$database" -e POSTGRES_PASSWORD \
+    -e APP_ENV=local -e LLM_PROVIDER=fake "$image")
+  docker exec -i "$api_id" python - "$expected" <<'PY'
+import json
+import sys
+import time
+from http.client import HTTPConnection
+
+
+def probe(path):
+    connection = HTTPConnection("127.0.0.1", 8000, timeout=4)
+    try:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        return response.status, json.loads(response.read(4096))
+    finally:
+        connection.close()
+
+
+deadline = time.monotonic() + 40
+while True:
+    try:
+        health = probe("/api/health")
+        break
+    except ConnectionRefusedError:
+        if time.monotonic() >= deadline:
+            raise SystemExit("Backend startup timed out") from None
+        time.sleep(0.5)
+
+if health != (200, {"status": "ok", "service": "api-contract-copilot"}):
+    raise SystemExit("Unexpected liveness response")
+expected = int(sys.argv[1])
+body = {
+    200: {"status": "ready", "service": "api-contract-copilot"},
+    503: {"detail": "Database is not ready"},
+}[expected]
+if probe("/api/ready") != (expected, body):
+    raise SystemExit("Unexpected readiness response")
+if expected == 200:
+    status, project = probe("/api/projects/11111111-1111-4111-8111-111111111111")
+    if status != 200 or project.get("name") != "Recovery demo":
+        raise SystemExit("Recovered API cannot read the synthetic project")
+print(f"Liveness 200, readiness {expected}")
+PY
+  docker rm -fv "$api_id" >/dev/null
+  api_id=''
+}
+
+check_rollout restore_test 200
+check_rollout missing_test 503
+check_rollout restore_test 200
+state=$(docker exec "$source_id" psql -XAt -U postgres -d restore_test \
+  -c 'SELECT revision, status FROM workflow_states')
+[[ "$state" == '4|completed' ]]
+echo "Configuration rollback verified. Source workflow remains completed at revision 4."
