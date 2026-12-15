@@ -8,12 +8,26 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from http.client import HTTPConnection
 
 UPSTREAM = """
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json, time
 class Handler(BaseHTTPRequestHandler):
+    readiness = iter((200, 503, 200))
+
     def do_GET(self):
+        if self.path in ('/api/health', '/api/ready'):
+            live = self.path == '/api/health'
+            status = 200 if live else next(self.readiness)
+            body = {'status': 'ok' if live else 'ready', 'service': 'api-contract-copilot'}
+            if status == 503:
+                body = {'detail': 'Database is not ready'}
+            self.send_response(status)
+            self.send_header('Content-Type', 'application/json')
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+            return
         self.send_response(200)
         kind = 'text/event-stream' if self.path.endswith('/stream') else 'application/json'
         self.send_header('Content-Type', kind)
@@ -34,6 +48,33 @@ def docker(*args, check=True):
     return subprocess.run(
         ["docker", *args], check=check, capture_output=True, text=True, timeout=180
     )
+
+
+def check_health_routes(port):
+    # A load balancer sees the first response, without following redirects.
+    for expected in (200, 503, 200):
+        for path, status, state in (
+            ("/api/ready", expected, "ready"),
+            ("/api/health", 200, "ok"),
+        ):
+            connection = HTTPConnection("127.0.0.1", int(port), timeout=5)
+            try:
+                connection.request("GET", path)
+                response = connection.getresponse()
+                body = (
+                    {"status": state, "service": "api-contract-copilot"}
+                    if status == 200
+                    else {"detail": "Database is not ready"}
+                )
+                if (
+                    response.status != status
+                    or response.headers.get_content_type() != "application/json"
+                    or json.loads(response.read(4096)) != body
+                ):
+                    raise AssertionError(f"Unexpected proxy response for {path}")
+            finally:
+                connection.close()
+        print(f"Staging proxy readiness {expected}, liveness 200")
 
 
 def smoke(image):
@@ -91,6 +132,7 @@ def smoke(image):
                 "origin": "https://staging.example.com",
             }
             assert response.headers["X-Content-Type-Options"] == "nosniff"
+        check_health_routes(port)
         request = urllib.request.Request(
             base + "/api/probe", data=b"x" * (1024 * 1024 + 1)
         )

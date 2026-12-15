@@ -94,11 +94,11 @@ TLS terminates at ALB. If end-to-end encryption is required, add task-side HTTPS
 and revise health checks before deployment. Database traffic must use certificate-
 verified TLS (`sslmode=verify-full`) and the appropriate RDS CA bundle.
 
-`frontend/nginx.conf` currently targets Compose hostname `backend`, which will not
-resolve to the colocated ECS container. Add a tested staging-specific upstream to
-`127.0.0.1:8000` while preserving local Compose behavior. Configure request body
-limits consistent with backend limits, bounded timeouts, SSE proxy buffering off
-and a tested idle timeout/heartbeat policy. No arbitrary upstream supplied by a user.
+Set `COPILOT_PROXY_MODE=staging` for the colocated ECS frontend. The
+[proxy smoke test](staging-application.md#reproduce-validation) checks the fixed
+`127.0.0.1:8000` upstream, health responses, body limit and SSE delivery.
+Compose keeps its `backend:8000` upstream. Verify the ALB idle timeout with the
+live heartbeat before enabling staging traffic.
 
 Use `/api/health` for process liveness and `/api/ready` through Nginx for target
 readiness after migrations. Both existing routes must stay free of secrets. Keep
