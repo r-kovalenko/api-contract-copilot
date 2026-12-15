@@ -110,6 +110,19 @@ here to avoid recording query identifiers; this is not a full observability setu
 
 ## Reproduce validation
 
+CI starts the built backend in staging mode twice before publication. With no
+database URL, even valid-looking Compose fallback settings must fail. With a
+synthetic URL and no CA bundle, startup must fail at TLS validation. Both cases
+require the Uvicorn startup failure exit code and the expected diagnostic within
+45 seconds. The check searches captured logs for a random synthetic credential
+and never prints the raw logs. A timeout or unrelated crash fails the check.
+
+To repeat on Linux with Bash, Docker, OpenSSL and GNU timeout, run
+`docker build -t copilot-startup-test backend` followed by
+`bash scripts/check_staging_startup.sh copilot-startup-test` from the repository
+root. The containers have no external network or host mounts. This does not
+test live secret injection or prove that every log path is free of secrets.
+
 With the documented development environment installed:
 
 ```powershell
