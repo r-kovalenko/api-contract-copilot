@@ -40,6 +40,39 @@ is outside this foundation. Provider/consumer MCP hosting follows their transpor
 implementation. Existing GHCR CI publication remains active; #66 must document how
 the tested image digest is promoted to ECR without silently rebuilding it.
 
+## Review ECR basic scan evidence
+
+After promotion, compare the destination digest with the verified GHCR digest
+before using it below. Run separately for backend and frontend in the approved
+region with a read-only identity allowed to describe scan findings. In Bash,
+set REGISTRY to the expected account ID, COMPONENT to backend or frontend,
+and DIGEST to the expected sha256 reference without the repository prefix.
+
+```bash
+set -o pipefail
+aws ecr describe-image-scan-findings --registry-id "$REGISTRY" \
+  --repository-name "api-contract-copilot-staging/$COMPONENT" \
+  --image-id "imageDigest=$DIGEST" --output json --no-cli-pager |
+  python backend/check_ecr_scan.py "$REGISTRY" "$COMPONENT" "$DIGEST"
+```
+
+Use the [full AWS CLI JSON response](https://docs.aws.amazon.com/cli/latest/reference/ecr/describe-image-scan-findings.html).
+The offline checker requires a completed basic scan with explicit findings and
+severity counts that agree. It accepts at most 16 MiB per image. It prints only
+the component, digest, severity totals and blocking decision.
+
+| Exit | Action |
+| --- | --- |
+| 0 | Review lower and undefined severities and retain the summary for this digest. |
+| 1 | Stop for high or critical findings. Review affected packages privately, rebuild and rescan. |
+| 2 | Stop for invalid input, missing evidence, pagination, unsupported format or wrong image. Check scan status and fetch again. |
+
+Treat any pipeline failure as blocking. There are no automatic exceptions.
+The checker cannot authenticate a saved report, verify its region or freshness,
+or evaluate enhanced scans. Obtain fresh results from the trusted account.
+This command is a manual review step until staging delivery is wired up.
+CI tests synthetic responses only. It never requests AWS credentials for these tests.
+
 ## Validate without an AWS account
 
 Install Terraform **1.17.3** from [HashiCorp releases](https://releases.hashicorp.com/terraform/1.17.3/)
