@@ -22,7 +22,9 @@ temporary virtual environments, installs the locked dependencies, installs the
 checksum-verified oasdiff binary under backend/.tools and fetches the
 [reviewed demo commits](demo-mcp-clients.md). It runs both trusted demo servers
 over stdio. The API runs in the test process. Docker publishes PostgreSQL with
-pgvector on a random loopback port using disposable test credentials. No existing
+pgvector on a random loopback port. Each run generates a fresh database password
+and passes it through the environment. An unexpected or ambiguous port mapping
+stops the run before tests connect. No existing
 database URL is used.
 
 ## What to verify
