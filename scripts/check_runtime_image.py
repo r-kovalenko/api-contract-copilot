@@ -1,0 +1,70 @@
+"""Check final image settings before starting application code."""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+FORBIDDEN = {
+    "DATABASE_URL",
+    "TEST_DATABASE_URL",
+    "POSTGRES_PASSWORD",
+    "PGPASSWORD",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "AWS_SESSION_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_TOKEN",
+    "REGISTRY_TOKEN",
+}
+
+
+def docker(*args):
+    return subprocess.run(
+        ["docker", *args], capture_output=True, check=True, text=True, timeout=30
+    ).stdout.strip()
+
+
+def check(image, command=docker):
+    if not image or image.startswith("-"):
+        raise ValueError("Invalid local image")
+    config = json.loads(
+        command("image", "inspect", "--format", "{{json .Config}}", image)
+    )
+    entries = config["Env"]
+    if not isinstance(entries, list) or not config["User"]:
+        raise ValueError("Missing environment metadata or explicit runtime user")
+    for entry in entries:
+        name, separator, _ = entry.partition("=")
+        if not separator or not name or name.upper().removeprefix("VITE_") in FORBIDDEN:
+            raise ValueError("Unexpected or forbidden image environment setting")
+    uid = command("run", "--rm", "--network", "none", "--entrypoint", "id", image, "-u")
+    if not re.fullmatch("[1-9][0-9]*", uid):
+        raise ValueError("Expected a non-root image user")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("image")
+    args = parser.parse_args()
+    try:
+        check(args.image)
+    except (
+        ValueError,
+        KeyError,
+        AttributeError,
+        TypeError,
+        OSError,
+        subprocess.SubprocessError,
+    ):
+        print("Runtime image metadata or non-root check failed", file=sys.stderr)
+        return 1
+    print("Runtime image passed credential-name and non-root checks")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
