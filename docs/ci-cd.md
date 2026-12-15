@@ -53,6 +53,18 @@ availability, contact AWS, verify signatures or grant deployment approval.
 
 ### Draft the release handover
 
+In GitHub **Actions → Review release candidate → Run workflow**, select
+`main`. Enter the numeric run ID of a successful main push to CI and its
+full 40-character lowercase commit SHA. The review runs current main code
+against the selected build's records. A historical candidate is allowed.
+The workflow skips other branches and forks. It uses read-only repository
+and Actions access, with no AWS identity or protected environment credentials.
+
+Download `release-review-<review run ID>-<attempt>` within seven days and
+open `handover.md`. A failed check publishes no handover. Check the source
+run, SHA and artifact retention before retrying. This is a draft for review.
+It does not promote images, approve a deployment or change staging.
+
 Run the same check with the optional Markdown output before artifacts expire.
 
 ```sh

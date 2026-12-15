@@ -1,0 +1,43 @@
+name: Review release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful main CI run ID
+        required: true
+        type: string
+      commit:
+        description: Full lowercase commit SHA for that run
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main' && github.repository == 'r-kovalenko/api-contract-copilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Verify the published pair and regression evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+          SOURCE_SHA: ${{ inputs.commit }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]{0,19}$ ]] || exit 1
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          python scripts/staging_preflight.py "$SOURCE_RUN" "$SOURCE_SHA" --handover > "$RUNNER_TEMP/handover.md"
+          test -s "$RUNNER_TEMP/handover.md"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/handover.md
+          if-no-files-found: error
+          retention-days: 7
