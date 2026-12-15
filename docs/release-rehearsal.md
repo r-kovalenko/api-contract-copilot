@@ -52,6 +52,13 @@ model cannot establish live answer quality or latency.
 
 ## Release review
 
+In the CI browser walkthrough, the reviewer approves one internal task and
+reloads the entire page. Reopen the saved comparison, select the same breaking
+change and saved analysis, then open its migration workflow and select the
+original review session. The receipt must show the same task ID. Expand
+**Exact proposal identity** to compare the plan ID and digest. The action to
+create the task must no longer be available.
+
 - [ ] Record all three commit IDs. Check the provider contract exports and consumer
       compatibility tests on those revisions, including the expected legacy break.
 - [ ] Verify the rehearsal, browser flow, offline evaluation, security checks and
