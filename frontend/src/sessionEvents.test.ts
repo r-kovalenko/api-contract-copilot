@@ -1,9 +1,25 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { parseEvent, subscribeSession } from './sessionEvents';
+import { alreadyDisplayed, parseEvent, subscribeSession } from './sessionEvents';
 
 const project = '11111111-1111-4111-8111-111111111111', session = '22222222-2222-4222-8222-222222222222';
 const cursor = (n: number) => `${project}:session.${session}:${n}`;
+it('skips matching approval and workflow updates but refreshes changes and unrelated resources', () => {
+  const saved = { messages: [], approval: { status: 'approved', consumed: false },
+    workflow: { status: 'waiting_for_approval', revision: 3 } };
+  const parse = (kind: string, fields: object) => parseEvent(JSON.stringify({
+    ...JSON.parse(payload()), data: { kind, resource_id: session, ...fields },
+  }), kind, cursor(1), project, session);
+  const approval = parse('approval', saved.approval);
+  const workflow = parse('workflow', saved.workflow);
+  expect(alreadyDisplayed(approval, session, saved)).toBe(true);
+  expect(alreadyDisplayed(workflow, session, saved)).toBe(true);
+  expect(alreadyDisplayed({ ...approval, consumed: true }, session, saved)).toBe(false);
+  expect(alreadyDisplayed({ ...approval, status: 'pending' }, session, saved)).toBe(false);
+  expect(alreadyDisplayed({ ...workflow, revision: 4 }, session, saved)).toBe(false);
+  expect(alreadyDisplayed(workflow, project, saved)).toBe(false);
+  expect(alreadyDisplayed(parse('task', {}), session, saved)).toBe(false);
+});
 const payload = (sequence = 1) => JSON.stringify({ project_id: project, session_id: session, analysis_id: null, sequence, created_at: '2026-01-01T00:00:00Z', data: { kind: 'message', resource_id: session, sequence } });
 class Source extends EventTarget {
   static instances: Source[] = [];
