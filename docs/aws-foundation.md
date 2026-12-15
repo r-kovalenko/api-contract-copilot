@@ -94,12 +94,38 @@ evidence produces exit 2 without a partial summary. Stop on any pipeline failure
 The check assumes promotion preserved both digests. It trusts its input files
 and stdin and does not verify AWS provenance or deployment approval.
 
+### Fetch both scans directly
+
+After promoting the images, use the AWS CLI v2 with the read-only scan review
+role in a trusted shell. Set REGISTRY to the approved 12-digit AWS account,
+AWS_REGION to its staging region, and MAX_AGE_HOURS to a positive whole number.
+Use the numeric main CI run ID and matching full commit SHA from GitHub.
+
+```bash
+set -o pipefail
+python scripts/staging_preflight.py "$RUN_ID" "$COMMIT_SHA" |
+  python backend/check_release_scans.py "$REGISTRY" \
+    --region "$AWS_REGION" --max-age-hours "$MAX_AGE_HOURS"
+```
+
+The checker validates both candidate references before requesting any reports.
+It calls `aws ecr describe-image-scan-findings` by digest for each fixed staging
+repository, with a 60-second timeout per command. It uses temporary files for
+CLI output and prints only the combined review summary. No scan is started,
+no image is copied and no infrastructure is changed.
+
+Direct retrieval requires an explicit age limit and cannot be mixed with file
+arguments. Exit 1 blocks high or critical findings. Exit 2 means the pair could
+not be verified. Check CLI access, account, region, promotion and scan completion
+before retrying. The checker trusts the configured AWS CLI and the candidate
+input, so pipe directly from preflight. Regular CI uses simulated AWS responses.
+
 ### Enforce a review window
 
 Append `--max-age-hours 24` to either Python scan checker to require both
 [ECR timestamps](https://docs.aws.amazon.com/cli/latest/reference/ecr/describe-image-scan-findings.html)
 to fall within the preceding 24 hours. Choose a positive whole number of hours
-for your policy. The example is optional. Without the flag, the output reports
+for your policy. In offline file mode the flag is optional. Without it, the output reports
 `max_age_hours` as null and no timestamp check runs.
 
 The scan completion and vulnerability source update times may be Unix seconds
