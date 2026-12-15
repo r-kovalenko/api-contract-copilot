@@ -2,6 +2,8 @@
 
 import json
 import os
+import re
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -48,6 +50,13 @@ def install(root, requirements):
     return str(python)
 
 
+def loopback_port(mapping: str) -> int:
+    match = re.fullmatch(r"127\.0\.0\.1:([1-9][0-9]{0,4})", mapping)
+    if not match or int(match[1]) > 65535:
+        raise ValueError("Expected a single loopback database port")
+    return int(match[1])
+
+
 def rehearse(root):
     python = install(root, BACKEND / "requirements-dev.txt")
     run(python, "install_oasdiff.py")
@@ -89,6 +98,7 @@ def rehearse(root):
         APP_ENV="local",
     )
     run(python, "-m", "app.demo_mcp_smoke", env=env)
+    password = secrets.token_hex(32)
     container = run(
         "docker",
         "run",
@@ -99,14 +109,15 @@ def rehearse(root):
         "-e",
         "POSTGRES_DB=demo_test",
         "-e",
-        "POSTGRES_PASSWORD=demo-only",
+        "POSTGRES_PASSWORD",
         "pgvector/pgvector:pg17",
+        env={**os.environ, "POSTGRES_PASSWORD": password},
         capture=True,
     )
     try:
-        port = run("docker", "port", container, "5432/tcp", capture=True).split(":")[-1]
+        port = loopback_port(run("docker", "port", container, "5432/tcp", capture=True))
         env["TEST_DATABASE_URL"] = (
-            f"postgresql+psycopg://postgres:demo-only@127.0.0.1:{int(port)}/demo_test"
+            f"postgresql+psycopg://postgres:{password}@127.0.0.1:{port}/demo_test"
         )
         for _ in range(30):
             try:
