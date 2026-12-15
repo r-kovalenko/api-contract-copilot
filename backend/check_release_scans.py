@@ -11,7 +11,9 @@ from check_ecr_scan import MAX_BYTES, evaluate, unique_fields
 COMPONENTS = ("backend", "frontend")
 
 
-def review(candidate: bytes, registry: str, reports: dict[str, Path]) -> dict:
+def review(
+    candidate: bytes, registry: str, reports: dict[str, Path], max_age_hours: int | None = None
+) -> dict:
     if len(candidate) > 4096:
         raise ValueError("Oversized candidate")
     metadata = json.loads(candidate, object_pairs_hook=unique_fields)
@@ -33,7 +35,7 @@ def review(candidate: bytes, registry: str, reports: dict[str, Path]) -> dict:
             raise ValueError("Expected a scan report file")
         with path.open("rb") as stream:
             results[component] = evaluate(
-                stream.read(MAX_BYTES + 1), registry, component, image[len(prefix) :]
+                stream.read(MAX_BYTES + 1), registry, component, image[len(prefix) :], max_age_hours
             )
     return {
         "commit": metadata["commit"],
@@ -47,6 +49,7 @@ def review(candidate: bytes, registry: str, reports: dict[str, Path]) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("registry")
+    parser.add_argument("--max-age-hours", type=int)
     for component in COMPONENTS:
         parser.add_argument(f"--{component}", type=Path, required=True)
     args = parser.parse_args()
@@ -55,8 +58,9 @@ def main() -> int:
             sys.stdin.buffer.read(4097),
             args.registry,
             {"backend": args.backend, "frontend": args.frontend},
+            args.max_age_hours,
         )
-    except (KeyError, TypeError, ValueError, RecursionError, OSError):
+    except (KeyError, TypeError, ValueError, RecursionError, OSError, OverflowError):
         parser.error("Invalid release candidate or incomplete scan pair")
     print(json.dumps(result))
     return int(result["blocked"])

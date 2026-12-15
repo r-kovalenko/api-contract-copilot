@@ -1,6 +1,7 @@
 import io
 import json
 import sys
+from datetime import UTC, datetime
 
 import pytest
 
@@ -13,6 +14,8 @@ REGISTRY = "123456789012"
     "case,expected",
     [
         ("complete", 0),
+        ("fresh", 0),
+        ("stale", 2),
         ("backend", 1),
         ("frontend", 1),
         ("missing", 2),
@@ -42,6 +45,14 @@ def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
                 "findings": [{"severity": severity, "description": "synthetic-private"}],
             },
         }
+        if case in ("fresh", "stale"):
+            now = datetime.now(UTC).isoformat()
+            report["imageScanFindings"].update(
+                imageScanCompletedAt=now,
+                vulnerabilitySourceUpdatedAt=0
+                if case == "stale" and component == "frontend"
+                else now,
+            )
         path = tmp_path / component
         paths.append(str(path))
         if component == "frontend":
@@ -73,6 +84,8 @@ def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
     monkeypatch.setattr(
         sys, "argv", ["check", REGISTRY, "--backend", paths[0], "--frontend", paths[1]]
     )
+    if case in ("fresh", "stale"):
+        sys.argv.extend(["--max-age-hours", "24"])
     if expected == 2:
         with pytest.raises(SystemExit) as error:
             main()

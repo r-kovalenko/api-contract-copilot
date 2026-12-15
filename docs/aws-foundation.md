@@ -68,8 +68,8 @@ the component, digest, severity totals and blocking decision.
 | 2 | Stop for invalid input, missing evidence, pagination, unsupported format or wrong image. Check scan status and fetch again. |
 
 Treat any pipeline failure as blocking. There are no automatic exceptions.
-The checker cannot authenticate a saved report, verify its region or freshness,
-or evaluate enhanced scans. Obtain fresh results from the trusted account.
+The checker cannot authenticate a saved report, verify its region or evaluate
+enhanced scans. Obtain fresh results from the trusted account.
 This command is a manual review step until staging delivery is wired up.
 CI tests synthetic responses only. It never requests AWS credentials for these tests.
 
@@ -92,7 +92,21 @@ commit, run and attempt with both sanitized summaries. Exit 1 blocks the pair
 if either image has high or critical findings. Missing, swapped or inconsistent
 evidence produces exit 2 without a partial summary. Stop on any pipeline failure.
 The check assumes promotion preserved both digests. It trusts its input files
-and stdin and does not verify AWS provenance, freshness or deployment approval.
+and stdin and does not verify AWS provenance or deployment approval.
+
+### Enforce a review window
+
+Append `--max-age-hours 24` to either Python scan checker to require both
+[ECR timestamps](https://docs.aws.amazon.com/cli/latest/reference/ecr/describe-image-scan-findings.html)
+to fall within the preceding 24 hours. Choose a positive whole number of hours
+for your policy. The example is optional. Without the flag, the output reports
+`max_age_hours` as null and no timestamp check runs.
+
+The scan completion and vulnerability source update times may be Unix seconds
+or ISO 8601 timestamps with an explicit offset. The checker uses the local UTC
+clock and includes the exact age boundary. A future, stale, missing or invalid
+time on either image stops the check with exit 2 and no partial summary.
+Confirm clock accuracy and obtain updated evidence before retrying.
 
 ## Validate without an AWS account
 
