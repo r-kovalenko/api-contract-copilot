@@ -1,7 +1,7 @@
 import { choice, id, integer, list, object, states, text } from './workflowApi';
 
 export const kinds = ['message', 'plan', 'source', 'tool', 'report', 'approval', 'workflow', 'task', 'error'] as const;
-export type Activity = { kind: typeof kinds[number]; sequence: number; label: string };
+export type Activity = { kind: typeof kinds[number]; sequence: number; label: string; resourceId: string };
 export function parseEvent(raw: string, kind: string, cursor: string, project: string, session: string): Activity {
   if (raw.length > 16384) throw new Error('Event too large');
   const row = object(JSON.parse(raw)), data = object(row.data);
@@ -10,7 +10,7 @@ export function parseEvent(raw: string, kind: string, cursor: string, project: s
   if (!Number.isFinite(Date.parse(text(row.created_at)))) throw new Error('Invalid event time');
   const sequence = integer(row.sequence);
   if (sequence === 0 || cursor !== `${project}:session.${session}:${sequence}`) throw new Error('Invalid cursor');
-  const type = choice(data.kind, kinds); id(data.resource_id);
+  const type = choice(data.kind, kinds), resourceId = id(data.resource_id);
   if (type !== kind) throw new Error('Mismatched event type');
   let label: string = type;
   const keys: Record<typeof type, string[]> = { message: ['sequence'], plan: ['category'], source: ['source_ids'], tool: ['operation', 'status'], report: [], approval: ['status', 'consumed'], workflow: ['status', 'revision'], task: [], error: ['code'] };
@@ -26,7 +26,7 @@ export function parseEvent(raw: string, kind: string, cursor: string, project: s
     case 'report': label = 'Impact report saved'; break;
     case 'task': label = 'Internal migration task saved'; break;
   }
-  return { kind: type, sequence, label };
+  return { kind: type, sequence, label, resourceId };
 }
 
 export function subscribeSession(project: string, session: string, onEvent: (event: Activity) => void, onStatus: (status: string) => void) {

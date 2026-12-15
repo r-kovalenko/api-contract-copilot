@@ -46,14 +46,22 @@ function SessionWorkspace({ project, analysis, session }: { project: string; ana
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null), [revision, refresh] = useState(0), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [error, setError] = useState('');
   const [message, setMessage] = useState(''), [messageOffset, setMessageOffset] = useState(0), [activity, setActivity] = useState<Activity[]>([]), [connection, setConnection] = useState('Connecting');
   const [streamVersion, restartStream] = useState(0);
+  const visibleMessages = useRef(new Set<string>());
   const lock = useRef(false), lifetime = useRef(new AbortController()), receipts = useRef(new Map<string, string>());
   useEffect(() => { const controller = new AbortController(); lifetime.current = controller; return () => controller.abort(); }, []);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let pendingMessage: string | null | undefined;
     const unsubscribe = subscribeSession(project, session, event => {
       setActivity(rows => [...rows, event].slice(-50));
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => refresh(v => v + 1), 150);
+      // A save already refreshes the snapshot. Skip only a single message
+      // notification if its immutable row has arrived by the end of the debounce.
+      pendingMessage = pendingMessage === undefined && event.kind === 'message' ? event.resourceId : null;
+      timer = setTimeout(() => {
+        if (!pendingMessage || !visibleMessages.current.has(pendingMessage)) refresh(v => v + 1);
+        pendingMessage = undefined;
+      }, 150);
     }, setConnection);
     return () => { unsubscribe(); if (timer) clearTimeout(timer); };
   }, [project, session, streamVersion]);
@@ -72,7 +80,10 @@ function SessionWorkspace({ project, analysis, session }: { project: string; ana
       let taskId = null;
       if (savedTask !== null) { const task = object(object(savedTask).task); if (id(task.project_id) !== project || id(task.session_id) !== session) throw new Error(); taskId = id(task.id); }
       const result: Snapshot = { workflow, approval, plan, taskId, messages: list(m, value => { const row = object(value); return { id: id(row.id), role: choice(row.role, ['user', 'assistant', 'system']), content: text(row.content, 4000) }; }), tools: list(t, value => { const row = object(value); return { id: id(row.id), operation: choice(row.operation, ['search_code', 'search_knowledge', 'gather_demo_evidence']), status: choice(row.status, ['ok', 'rejected', 'unavailable']) }; }) };
-      if (!controller.signal.aborted) setSnapshot(result);
+      if (!controller.signal.aborted) {
+        visibleMessages.current = new Set(result.messages.map(row => row.id));
+        setSnapshot(result);
+      }
     }
     load().catch(cause => { if (!controller.signal.aborted) { setError(cause instanceof Error ? cause.message : 'Could not load workflow.'); setBlocked(true); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
