@@ -170,11 +170,21 @@ into the empty second server. The backend image checks migration heads,
 pgvector and the saved workflow. Expect source revision 4 and restored revision 3.
 The reported time covers restore and verification only.
 
+The same script then tests a failed configuration rollout. It resolves the built
+backend to its local image ID once and starts three successive containers against
+the source server. The first uses the correct database, the second requests a
+nonexistent database, and the last restores the known-good configuration. Expect
+HTTP 200 for liveness throughout and **200 → 503 → 200** for readiness. The
+failure must return the sanitized database error. A crash or timeout fails the
+drill. Both healthy instances must read the seeded project through the API.
+The source workflow must remain completed at revision 4 without a database rewind.
+
 Failed startup, dump, restore or validation stops the job. The exit trap removes
-both disposable servers and their anonymous volumes. After a hard interruption,
+the API and disposable databases and their anonymous volumes. After a hard interruption,
 inspect Docker for leftover drill containers before retrying. No external database
 URL is accepted and no archive is uploaded. This exercise leaves RDS point-in-time
-recovery, approval replay, live cutover, rollback and staging RPO/RTO unverified.
+recovery, approval replay, live cutover, cross-version image compatibility,
+ECS rollback and staging RPO/RTO unverified.
 
 For code rollback, retain the previous task definition and both image digests.
 Use backward-compatible expand/contract migrations so the previous release still

@@ -89,13 +89,83 @@ def preflight(run_id, commit, invoke=gh):
     return {"commit": commit, "run_id": run_id, "attempt": attempt, "images": images}
 
 
+EVIDENCE = (
+    "Offline retrieval and contract evaluation",
+    "Test pinned MCP demos and full Python suite",
+    "Browser project walkthrough with PostgreSQL",
+)
+
+
+def handover(result, invoke=gh):
+    """Generate a draft from verified publication metadata and fixed evidence labels."""
+    run_id, attempt, sha = result["run_id"], result["attempt"], result["commit"]
+    run = f"actions/runs/{run_id}"
+    endpoint = f"repos/{REPO}/{run}/attempts/{attempt}/jobs?per_page=100"
+    data = json.loads(invoke("api", "--hostname", "github.com", endpoint))
+    jobs = data["jobs"]
+    if len(jobs) != data["total_count"]:
+        raise ValueError("Incomplete job list")
+    matches = [job for job in jobs if job["name"] == "Python tests"]
+    if len(matches) != 1:
+        raise ValueError("Missing or ambiguous regression job")
+    job = matches[0]
+    if (
+        job["conclusion"] != "success"
+        or job["head_sha"] != sha
+        or job["run_id"] != run_id
+        or type(job["id"]) is not int
+        or job["id"] <= 0
+    ):
+        raise ValueError("Regression job does not match the release")
+    base = f"https://github.com/{REPO}"
+    lines = [
+        "# Release handover",
+        "",
+        "**Draft. Staging and owner approval pending.**",
+        "",
+        f"[Commit {sha}]({base}/commit/{sha}) | [Main CI attempt {attempt}]({base}/{run}/attempts/{attempt})",
+        "",
+    ]
+    for label in EVIDENCE:
+        steps = [step for step in job["steps"] if step["name"] == label]
+        if len(steps) != 1 or steps[0]["conclusion"] != "success":
+            raise ValueError("Missing successful evidence step")
+        number = steps[0]["number"]
+        if type(number) is not int or number <= 0:
+            raise ValueError("Invalid step number")
+        lines.append(f"- [{label}]({base}/{run}/job/{job['id']}#step:{number}:1)")
+    for component in ("backend", "frontend"):
+        lines.append(f"- {component} `{result['images'][component]}`")
+    lines.extend(
+        [
+            "",
+            "## Required review",
+            "",
+            "- [ ] Confirm #18, #19 and #68 are complete across all three repositories.",
+            f"- [ ] Attach sanitized [trace evidence]({base}/blob/{sha}/docs/tracing.md) and evaluation results.",
+            "- [ ] Record dependency findings, exceptions with owners and expiry, and license decision #21.",
+            "- [ ] Record staging task revision, ECR digests, migration revision and authenticated smoke results.",
+            "- [ ] Attach rollback target and drill results, restore timing and data verification.",
+            f"- [ ] Confirm [credential rotation]({base}/blob/{sha}/docs/secrets.md#local-development-and-rotation) and operator ownership.",
+            "- [ ] Record remaining risks and explicit owner acceptance with date.",
+            "",
+            "Keep secrets, raw traces and personal data out of this record.",
+        ]
+    )
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_id", type=int)
     parser.add_argument("commit")
+    parser.add_argument(
+        "--handover", action="store_true", help="Emit a draft Markdown release record"
+    )
     args = parser.parse_args()
     try:
         result = preflight(args.run_id, args.commit)
+        output = handover(result) if args.handover else json.dumps(result, indent=2)
     except (OSError, subprocess.SubprocessError):
         parser.error(
             "Cannot read CI evidence. Check gh authentication and artifact availability."
@@ -104,7 +174,7 @@ def main():
         parser.error(
             "Invalid or inconsistent evidence. Check the commit and successful main run."
         )
-    print(json.dumps(result, indent=2))
+    print(output)
 
 
 if __name__ == "__main__":
