@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, choice, id, list, object, parseApproval, parsePlan, parseWorkflow, projectPath, text, type Approval, type Plan, type Workflow } from './workflowApi';
-import { subscribeSession, type Activity } from './sessionEvents';
+import { alreadyDisplayed, subscribeSession, type Activity } from './sessionEvents';
 import { Badge, Button, Feedback, Panel } from './ui';
 
 export function WorkflowWorkspace({ project, analysis }: { project: string; analysis: string }) {
@@ -46,14 +46,24 @@ function SessionWorkspace({ project, analysis, session }: { project: string; ana
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null), [revision, refresh] = useState(0), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [error, setError] = useState('');
   const [message, setMessage] = useState(''), [messageOffset, setMessageOffset] = useState(0), [activity, setActivity] = useState<Activity[]>([]), [connection, setConnection] = useState('Connecting');
   const [streamVersion, restartStream] = useState(0);
+  const latest = useRef<Snapshot | null>(null);
   const lock = useRef(false), lifetime = useRef(new AbortController()), receipts = useRef(new Map<string, string>());
   useEffect(() => { const controller = new AbortController(); lifetime.current = controller; return () => controller.abort(); }, []);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const pending: Activity[] = [];
     const unsubscribe = subscribeSession(project, session, event => {
       setActivity(rows => [...rows, event].slice(-50));
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => refresh(v => v + 1), 150);
+      // A save already reloads the snapshot. A full batch forces a refresh.
+      if (pending.length < 50) pending.push(event);
+      timer = setTimeout(() => {
+        const saved = latest.current;
+        if (!saved || pending.length === 50 || !pending.every(item => alreadyDisplayed(item, session, saved))) {
+          refresh(v => v + 1);
+        }
+        pending.length = 0;
+      }, 150);
     }, setConnection);
     return () => { unsubscribe(); if (timer) clearTimeout(timer); };
   }, [project, session, streamVersion]);
@@ -72,7 +82,10 @@ function SessionWorkspace({ project, analysis, session }: { project: string; ana
       let taskId = null;
       if (savedTask !== null) { const task = object(object(savedTask).task); if (id(task.project_id) !== project || id(task.session_id) !== session) throw new Error(); taskId = id(task.id); }
       const result: Snapshot = { workflow, approval, plan, taskId, messages: list(m, value => { const row = object(value); return { id: id(row.id), role: choice(row.role, ['user', 'assistant', 'system']), content: text(row.content, 4000) }; }), tools: list(t, value => { const row = object(value); return { id: id(row.id), operation: choice(row.operation, ['search_code', 'search_knowledge', 'gather_demo_evidence']), status: choice(row.status, ['ok', 'rejected', 'unavailable']) }; }) };
-      if (!controller.signal.aborted) setSnapshot(result);
+      if (!controller.signal.aborted) {
+        latest.current = result;
+        setSnapshot(result);
+      }
     }
     load().catch(cause => { if (!controller.signal.aborted) { setError(cause instanceof Error ? cause.message : 'Could not load workflow.'); setBlocked(true); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
