@@ -20,10 +20,11 @@ def unique_fields(pairs):
     return result
 
 
-def require_fresh(scan: dict, hours: int, now: datetime) -> None:
+def require_fresh(scan: dict, hours: int, now: datetime) -> dict[str, str]:
     if hours <= 0:
         raise ValueError("Expected a positive review window")
     limit = timedelta(hours=hours)
+    verified = {"checkedAt": now.astimezone(UTC).isoformat()}
     for field in ("imageScanCompletedAt", "vulnerabilitySourceUpdatedAt"):
         value = scan[field]
         if type(value) in (int, float):
@@ -34,6 +35,8 @@ def require_fresh(scan: dict, hours: int, now: datetime) -> None:
             raise ValueError("Invalid scan timestamp")
         if timestamp.tzinfo is None or not timedelta(0) <= now - timestamp <= limit:
             raise ValueError("Scan evidence outside review window")
+        verified[field] = timestamp.astimezone(UTC).isoformat()
+    return verified
 
 
 def evaluate(
@@ -57,8 +60,9 @@ def evaluate(
     ):
         raise ValueError("Incomplete or mismatched scan")
     scan = report["imageScanFindings"]
+    times = None
     if max_age_hours is not None:
-        require_fresh(scan, max_age_hours, datetime.now(UTC))
+        times = require_fresh(scan, max_age_hours, datetime.now(UTC))
     counts = scan["findingSeverityCounts"]
     findings = scan["findings"]
     if (
@@ -73,6 +77,7 @@ def evaluate(
         raise ValueError("Finding totals differ")
     return {
         "max_age_hours": max_age_hours,
+        "verified_times": times,
         "component": component,
         "digest": digest,
         "counts": {level: observed[level] for level in LEVELS},

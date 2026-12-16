@@ -126,7 +126,12 @@ Append `--max-age-hours 24` to either Python scan checker to require both
 [ECR timestamps](https://docs.aws.amazon.com/cli/latest/reference/ecr/describe-image-scan-findings.html)
 to fall within the preceding 24 hours. Choose a positive whole number of hours
 for your policy. In offline file mode the flag is optional. Without it, the output reports
-`max_age_hours` as null and no timestamp check runs.
+`max_age_hours` and `verified_times` as null and no timestamp check runs.
+
+When an age limit is set, each digest summary includes `verified_times` with
+`imageScanCompletedAt`, `vulnerabilitySourceUpdatedAt` and the review clock
+`checkedAt` in UTC. Compare both evidence times with the review time to audit
+the decision. Recheck before deployment if the evidence has since expired.
 
 The scan completion and vulnerability source update times may be Unix seconds
 or ISO 8601 timestamps with an explicit offset. The checker uses the local UTC
