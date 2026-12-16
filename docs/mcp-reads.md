@@ -96,6 +96,10 @@ or internal exception messages. MCP protocol/handshake errors remain protocol er
   concurrent calls receive `busy` rather than queueing database work.
 - Input frames are limited to 16 KiB including the newline. Oversized or invalid
   UTF-8 frames close the connection before JSON parsing; reconnect with valid input.
+  Missing newlines, malformed JSON, nonstandard numeric constants and duplicate
+  keys within any object also close the session before tool dispatch. Escaped
+  spellings of the same key count as duplicates. Valid JSON requests with
+  invalid tool arguments still receive structured errors.
 - Serialized tool results, including both text and structured representations, are
   limited to 1 MiB. An oversized specification is rejected, never silently truncated;
   use the existing contract API to retrieve it. Metadata pages contain at most 50 rows.
