@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from staging_preflight import JOB_EVIDENCE, REPO, handover, preflight
+from staging_preflight import JOB_EVIDENCE, REPO, demo_links, handover, preflight
 
 SHA = "a" * 40
 DIGEST = "sha256:" + "b" * 64
@@ -121,6 +121,25 @@ def regression():
     return evidence_job("Python tests", 87)
 
 
+WORKFLOW = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text(
+    encoding="utf8"
+)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        WORKFLOW.replace("api-provider-demo", "api-other-demo"),
+        WORKFLOW.replace("          ref: ", "          ref: main # "),
+        WORKFLOW + WORKFLOW,
+        WORKFLOW.replace("Checkout reviewed consumer demo", "Skip consumer"),
+    ],
+)
+def test_requires_unique_pinned_demo_checkouts(bad):
+    with pytest.raises(ValueError):
+        demo_links(SHA, lambda *args: bad)
+
+
 def render(jobs, count=1, containers=None):
     if containers is None:
         containers = [
@@ -131,6 +150,11 @@ def render(jobs, count=1, containers=None):
     count += len(containers)
 
     def invoke(*args):
+        if "/contents/" in args[-1]:
+            assert (
+                args[-1] == f"repos/{REPO}/contents/.github/workflows/ci.yml?ref={SHA}"
+            )
+            return WORKFLOW
         assert args[-1].endswith("/runs/12/attempts/2/jobs?per_page=100")
         return json.dumps({"total_count": count, "jobs": jobs})
 
@@ -139,7 +163,10 @@ def render(jobs, count=1, containers=None):
 
 def test_handover_is_a_draft_with_only_verified_evidence(regression):
     output = render([regression])
-    assert output.count("/job/87#step:") == 3
+    assert output.count("/job/87#step:") == 5
+    for demo in ("provider", "consumer"):
+        pin = WORKFLOW.split(f"api-{demo}-demo\n          ref: ")[1].splitlines()[0]
+        assert f"https://github.com/r-kovalenko/api-{demo}-demo/commit/{pin}" in output
     assert "rollback](" in output and "/job/88#step:3:1" in output
     assert "proxy" in output and "/job/89#step:2:1" in output
     assert output.count(DIGEST) == 2
