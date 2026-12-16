@@ -59,6 +59,9 @@ full 40-character lowercase commit SHA. The review runs current main code
 against the selected build's records. Historical runs must include the current Python and container
 evidence steps. Links cover both runtime checks, staging startup, proxy and
 PostgreSQL recovery. These CI rehearsals leave live staging approval pending.
+The handover also links both demo commits pinned in the selected SHA's CI
+workflow and requires both checkout steps to have succeeded. If the fixed
+checkout block format changes, update the reader and its tests together.
 The workflow skips other branches and forks. It uses read-only repository
 and Actions access, with no AWS identity or protected environment credentials.
 
