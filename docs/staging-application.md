@@ -139,7 +139,11 @@ startup for untrusted certificates or mismatched hostnames. They also exercise
 origin/method failures, bad configuration and TLS downgrade/socket attempts.
 The Docker test creates uniquely named disposable containers, forwards to a synthetic
 same-task upstream, verifies headers/body limits/streaming/invalid modes and cleans
-up its containers. It pulls the existing Python base image if unavailable. It does
+up its containers. JSON writes must reach the upstream with the original body,
+content type and Origin headers intact. The synthetic upstream returns 201 for
+the trusted origin and 403 for missing, null, foreign or duplicated origins.
+This checks nginx forwarding and response handling. The backend enforces the
+actual policy. The test pulls the existing Python base image if unavailable. It does
 not connect to AWS, a real database, or a model provider.
 
 For the staging target group, use HTTP GET `/api/ready` on port 8080 with
