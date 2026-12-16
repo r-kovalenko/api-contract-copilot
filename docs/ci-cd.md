@@ -56,7 +56,9 @@ availability, contact AWS, verify signatures or grant deployment approval.
 In GitHub **Actions → Review release candidate → Run workflow**, select
 `main`. Enter the numeric run ID of a successful main push to CI and its
 full 40-character lowercase commit SHA. The review runs current main code
-against the selected build's records. A historical candidate is allowed.
+against the selected build's records. Historical runs must include the current Python and container
+evidence steps. Links cover both runtime checks, staging startup, proxy and
+PostgreSQL recovery. These CI rehearsals leave live staging approval pending.
 The workflow skips other branches and forks. It uses read-only repository
 and Actions access, with no AWS identity or protected environment credentials.
 
