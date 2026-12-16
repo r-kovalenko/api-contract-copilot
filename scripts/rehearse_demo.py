@@ -1,9 +1,11 @@
 """Rehearse the three-repository API demo with a disposable local database."""
 
+import argparse
 import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -55,6 +57,37 @@ def loopback_port(mapping: str) -> int:
     if not match or int(match[1]) > 65535:
         raise ValueError("Expected a single loopback database port")
     return int(match[1])
+
+
+def prerequisites():
+    problems = []
+    for tool in ("git", "rg", "docker"):
+        if not shutil.which(tool):
+            problems.append(f"Install {tool} and add it to PATH")
+    if not shutil.which("docker"):
+        return problems
+    if os.environ.get("DOCKER_HOST"):
+        return problems + ["Unset DOCKER_HOST and select a local Docker context"]
+    try:
+        endpoint = run(
+            "docker",
+            "context",
+            "inspect",
+            "--format",
+            "{{.Endpoints.docker.Host}}",
+            capture=True,
+            timeout=10,
+        )
+        if not endpoint.startswith(("unix:///", "npipe:////./pipe/")):
+            return problems + ["Select a local Docker socket or Windows named pipe"]
+        system = run(
+            "docker", "info", "--format", "{{.OSType}}", capture=True, timeout=15
+        )
+        if system != "linux":
+            problems.append("Switch Docker to Linux containers")
+    except (OSError, subprocess.SubprocessError):
+        problems.append("Start Docker and check local daemon access")
+    return problems
 
 
 def rehearse(root):
@@ -155,5 +188,16 @@ def rehearse(root):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check", action="store_true", help="Check tools and Docker only"
+    )
+    args = parser.parse_args()
+    problems = prerequisites()
+    if problems:
+        raise SystemExit("\n".join(problems))
+    if args.check:
+        print("Git, ripgrep and local Linux Docker checks passed")
+        raise SystemExit(0)
     with tempfile.TemporaryDirectory(prefix="copilot-demo-") as directory:
         rehearse(Path(directory).resolve())
