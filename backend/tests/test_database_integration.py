@@ -1007,9 +1007,13 @@ def test_offline_upload_to_saved_impact_report(analysis_context):
     assert client.post(url, json=data | {"repository": "other"}).status_code == 422
 
 
-@pytest.mark.parametrize("failed_endpoint", [None, "provider", "consumer"])
+@pytest.mark.parametrize(
+    "failed_endpoints",
+    [(), ("provider",), ("consumer",), ("provider", "consumer")],
+    ids=["healthy", "provider-down", "consumer-down", "both-down"],
+)
 def test_real_demo_mcp_saved_analysis(
-    analysis_context, monkeypatch, tmp_path, failed_endpoint, migrated
+    analysis_context, monkeypatch, tmp_path, failed_endpoints, migrated
 ):
     raw = os.environ.get("DEMO_MCP_ENDPOINTS")
     if not raw:
@@ -1033,8 +1037,8 @@ def test_real_demo_mcp_saved_analysis(
     )
     assert compared.status_code == 201, compared.text
     comparison = compared.json()
-    if failed_endpoint:
-        root = tmp_path / "unavailable"
+    for failed_endpoint in failed_endpoints:
+        root = tmp_path / failed_endpoint
         (root / "app").mkdir(parents=True)
         (root / "app" / "__init__.py").write_text("")
         (root / "app" / "mcp_server.py").write_text("raise SystemExit(1)")
@@ -1071,17 +1075,19 @@ def test_real_demo_mcp_saved_analysis(
     assert report["change"] == comparison["result"]["changes"][0]
     assert any(injected in hit["snippet"] for hit in report["knowledge"]["hits"])
     assert client.get(f"{url}/{saved['id']}").json() == saved
-    if failed_endpoint:
+    for failed_endpoint in failed_endpoints:
         assert report["status"] == "partial"
         assert f"mcp_{failed_endpoint}_connection_failed" in report["evidence_gaps"]
         assert all(s["endpoint"] != failed_endpoint for s in report["mcp"]["sources"])
-    if failed_endpoint == "consumer":
+    if len(failed_endpoints) == 2:
+        assert report["mcp"]["sources"] == []
+    if "consumer" in failed_endpoints:
         assert report["code"] is None
         assert report["affected_files"] == []
     else:
         assert report["code"]["hits"]
         assert report["affected_files"]
-    if failed_endpoint != "provider":
+    if "provider" not in failed_endpoints:
         assert any(s["operation"] == "get_changelog" for s in report["mcp"]["sources"])
     other = client.post("/api/projects", json={"name": "No MCP access"}).json()["id"]
     assert client.get(f"/api/projects/{other}/analyses/{saved['id']}").status_code == 404
@@ -1091,7 +1097,7 @@ def test_real_demo_mcp_saved_analysis(
     assert plan.status_code == 201, plan.text
     assert set(report["evidence_gaps"]) <= set(plan.json()["plan"]["evidence_gaps"])
     assert injected not in plan.text
-    if failed_endpoint:
+    if failed_endpoints:
         return
     assert report["affected_files"][0]["source_id"] == report["code"]["hits"][0]["id"]
     for decision in ("reject", "approve"):
