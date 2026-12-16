@@ -1,0 +1,87 @@
+name: Review staging ECR scans
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful main CI run ID
+        required: true
+        type: string
+      commit:
+        description: Full lowercase commit SHA for that run
+        required: true
+        type: string
+      max_age_hours:
+        description: Approved maximum scan age in whole hours
+        required: true
+        type: string
+permissions: {}
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main' && github.repository == 'r-kovalenko/api-contract-copilot'
+    environment: staging
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MAX_AGE: ${{ inputs.max_age_hours }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Validate staging configuration and main publication
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+          SOURCE_SHA: ${{ inputs.commit }}
+          ROLE: ${{ vars.AWS_SCAN_REVIEW_ROLE_ARN }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[1-9][0-9]{0,19}$ ]] || exit 1
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          [[ "$MAX_AGE" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$AWS_REGION" =~ ^(us|eu|ap|sa|ca|me|af|il|mx)-[a-z]+-[0-9]+$ ]] || exit 1
+          [[ "$ROLE" =~ ^arn:aws:iam::([0-9]{12}):role/api-contract-copilot-staging-scan-review$ ]] || exit 1
+          echo "registry=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          python scripts/staging_preflight.py "$SOURCE_RUN" "$SOURCE_SHA" > "$RUNNER_TEMP/candidate.json"
+          test -s "$RUNNER_TEMP/candidate.json"
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        id: review
+        with:
+          role-to-assume: ${{ vars.AWS_SCAN_REVIEW_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ steps.candidate.outputs.registry }}
+          role-duration-seconds: 900
+          role-session-name: scan-review-${{ github.run_id }}-${{ github.run_attempt }}
+          mask-aws-account-id: true
+          output-env-credentials: false
+          output-credentials: true
+      - name: Check both candidate digests
+        id: scan
+        env:
+          REGISTRY: ${{ steps.candidate.outputs.registry }}
+          AWS_ACCESS_KEY_ID: ${{ steps.review.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.review.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.review.outputs.aws-session-token }}
+        run: |
+          status=0
+          python backend/check_release_scans.py "$REGISTRY" --region "$AWS_REGION" --max-age-hours "$MAX_AGE" \
+            < "$RUNNER_TEMP/candidate.json" > "$RUNNER_TEMP/scan-review.json" || status=$?
+          if (( status == 0 || status == 1 )) && [[ -s "$RUNNER_TEMP/scan-review.json" ]]; then
+            echo "report=true" >> "$GITHUB_OUTPUT"
+            exit "$status"
+          fi
+          exit 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && steps.scan.outputs.report == 'true' }}
+        with:
+          name: staging-scans-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/scan-review.json
+          if-no-files-found: error
+          retention-days: 7
