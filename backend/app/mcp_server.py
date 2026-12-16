@@ -25,6 +25,7 @@ from app.telemetry import traced
 
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_REQUEST_BYTES = 16 * 1024
+MAX_JSON_DEPTH = 32
 
 
 class ProjectInput(BaseModel):
@@ -236,6 +237,14 @@ def reject_constant(_value):
     raise ValueError("Non-JSON numeric constant")
 
 
+def check_depth(value, depth=0):
+    if isinstance(value, (dict, list)):
+        if depth >= MAX_JSON_DEPTH:
+            raise ValueError("MCP frame too deeply nested")
+        for child in value.values() if isinstance(value, dict) else value:
+            check_depth(child, depth + 1)
+
+
 class BoundedInput:
     """Reject ambiguous JSON before the SDK can collapse duplicate arguments."""
 
@@ -251,7 +260,9 @@ class BoundedInput:
             raise StopAsyncIteration
         try:
             frame = line.decode("utf-8")
-            json.loads(frame, object_pairs_hook=unique_fields, parse_constant=reject_constant)
+            check_depth(
+                json.loads(frame, object_pairs_hook=unique_fields, parse_constant=reject_constant)
+            )
             return frame
         except (ValueError, RecursionError):
             raise StopAsyncIteration from None

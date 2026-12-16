@@ -206,6 +206,14 @@ def test_stdio_frame_boundary():
     assert asyncio.run(anext(mcp.BoundedInput(io.BytesIO(data)))) == data.decode()
 
 
+def test_frame_depth_is_independent_of_python_recursion_limit():
+    limit = mcp.MAX_JSON_DEPTH
+    data = b'{"a":' * limit + b"0" + b"}" * limit + b"\n"
+    assert asyncio.run(anext(mcp.BoundedInput(io.BytesIO(data)))) == data.decode()
+    with pytest.raises(StopAsyncIteration):
+        asyncio.run(anext(mcp.BoundedInput(io.BytesIO(b"[" + data[:-1] + b"]\n"))))
+
+
 def test_separate_objects_may_reuse_field_names():
     data = b'{"id":1,"params":{"id":2}}\r\n'
     assert asyncio.run(anext(mcp.BoundedInput(io.BytesIO(data)))) == data.decode()

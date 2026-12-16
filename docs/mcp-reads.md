@@ -96,7 +96,8 @@ or internal exception messages. MCP protocol/handshake errors remain protocol er
   concurrent calls receive `busy` rather than queueing database work.
 - Input frames are limited to 16 KiB including the newline. Oversized or invalid
   UTF-8 frames close the connection before JSON parsing; reconnect with valid input.
-  Missing newlines, malformed JSON, nonstandard numeric constants and duplicate
+  More than 32 nested objects or arrays, missing newlines, malformed JSON,
+  nonstandard numeric constants and duplicate
   keys within any object also close the session before tool dispatch. Escaped
   spellings of the same key count as duplicates. Valid JSON requests with
   invalid tool arguments still receive structured errors.
