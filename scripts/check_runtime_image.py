@@ -28,6 +28,10 @@ def docker(*args):
     ).stdout.strip()
 
 
+def forbidden(name):
+    return name.upper().removeprefix("VITE_") in FORBIDDEN
+
+
 def check(image, command=docker):
     if not image or image.startswith("-"):
         raise ValueError("Invalid local image")
@@ -39,8 +43,16 @@ def check(image, command=docker):
         raise ValueError("Missing environment metadata or explicit runtime user")
     for entry in entries:
         name, separator, _ = entry.partition("=")
-        if not separator or not name or name.upper().removeprefix("VITE_") in FORBIDDEN:
+        if not separator or not name or forbidden(name):
             raise ValueError("Unexpected or forbidden image environment setting")
+    labels = config.get("Labels")
+    if labels is not None:
+        if not isinstance(labels, dict):
+            raise ValueError("Invalid image labels")
+        for key, value in labels.items():
+            name = key.rsplit(".", 1)[-1].replace("-", "_")
+            if not name or forbidden(name) or not isinstance(value, str):
+                raise ValueError("Unexpected or forbidden image label")
     uid = command("run", "--rm", "--network", "none", "--entrypoint", "id", image, "-u")
     if not re.fullmatch("[1-9][0-9]*", uid):
         raise ValueError("Expected a non-root image user")

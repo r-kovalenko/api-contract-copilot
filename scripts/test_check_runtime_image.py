@@ -5,8 +5,32 @@ import pytest
 from check_runtime_image import check
 
 
-def inspect(user="nginx", env="PATH=/bin", uid="101"):
-    return Mock(side_effect=[json.dumps({"User": user, "Env": [env]}), uid])
+def inspect(user="nginx", env="PATH=/bin", uid="101", labels=None):
+    return Mock(
+        side_effect=[json.dumps({"User": user, "Env": [env], "Labels": labels}), uid]
+    )
+
+
+def test_allows_standard_oci_labels():
+    check("local", inspect(labels={"org.opencontainers.image.revision": "a" * 40}))
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [
+        {"DATABASE_URL": "synthetic-private"},
+        {"example.app.aws-secret-access-key": "synthetic-private"},
+        {"vite_openai_api_key": "synthetic-private"},
+        {"example": 42},
+        ["synthetic-private"],
+    ],
+)
+def test_invalid_labels_stop_before_container_start(labels):
+    command = inspect(labels=labels)
+    with pytest.raises(ValueError) as error:
+        check("local", command)
+    assert command.call_count == 1
+    assert "synthetic-private" not in str(error.value)
 
 
 def test_nonroot_without_application_startup():
