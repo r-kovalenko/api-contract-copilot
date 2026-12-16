@@ -214,6 +214,23 @@ request OIDC only in that job, and use a short session. Database/model secrets w
 be injected from Secrets Manager into runtime containers; never into image builds
 or frontend variables. See [credential handling](secrets.md).
 
+## Manual staging scan review
+
+Restrict the GitHub `staging` environment to main and require reviewer approval
+before enabling access. Set its variables `AWS_SCAN_REVIEW_ROLE_ARN` and
+`AWS_REGION` from Terraform outputs `scan_review_role_arn` and `aws_region`.
+The dedicated read-only role uses a 15-minute OIDC session. No AWS keys are needed.
+
+Once both published digests are present in ECR, open **Actions → Review staging
+ECR scans → Run workflow** on main. Supply the successful main CI run ID,
+its full lowercase commit SHA and the approved positive scan age limit in hours.
+Review the selected commit and age limit before approving. The workflow checks
+existing scans only. It cannot copy images, start scans or deploy.
+
+Download `staging-scans-<run ID>-<attempt>` within seven days. High or critical
+findings fail the job and retain the summary. Missing, stale or inconsistent
+evidence fails without a report. Raw findings stay out of the artifact.
+
 ## State ownership
 
 This small bootstrap uses Terraform's default **local state**. Keep one operator
