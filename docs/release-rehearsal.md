@@ -44,12 +44,12 @@ artifact for a lasting record.
 
 1. Look for six successful MCP operations covering provider contracts and changes
    and consumer search, file reads and dependencies.
-2. Expect **three passed** in pytest. The healthy case seeds both provider versions,
+2. Expect **four passed** in pytest. The healthy case seeds both provider versions,
    compares them, gathers cited evidence and takes a migration through review.
    Restart and approval replay must create exactly one internal task. A rejected
    action creates none.
-3. The other two cases simulate one missing server each. The surviving evidence
-   and an explicit gap must appear in a partial report. See the
+3. The other cases simulate one or both servers failing. The partial report
+   must retain available evidence and a gap for each failed server. See the
    [assertions](evaluation.md#offline-demo-regression).
 4. For an interactive UI review, follow the [local setup](../README.md) and
    [browser walkthrough](mvp-steps.md) separately. The automated rehearsal removes
