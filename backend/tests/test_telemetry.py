@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi.responses import Response
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -48,6 +49,21 @@ def test_http_propagation_and_sensitive_headers_are_not_recorded(spans):
     assert records[0].parent.span_id == int("b" * 16, 16)
     assert all(s.end_time >= s.start_time for s in records)
     assert "private" not in "".join(s.to_json() for s in records)
+
+
+@pytest.mark.parametrize("status,outcome", [(200, "ok"), (404, "rejected"), (503, "failed")])
+def test_http_span_outcome_and_ambiguous_parent(spans, status, outcome):
+    incoming = "a" * 32
+    headers = [("traceparent", f"00-{incoming}-{'b' * 16}-01"), ("traceparent", "private")]
+    handler = telemetry.TraceRequests(Response("private-body", status_code=status))
+    response = TestClient(handler).get("/", headers=headers)
+    (record,) = spans.get_finished_spans()
+    assert record.parent is None
+    assert response.headers["x-trace-id"] == f"{record.context.trace_id:032x}" != incoming
+    assert record.attributes["outcome"] == outcome
+    assert record.attributes["http.status_code"] == status
+    assert record.status.status_code == (StatusCode.ERROR if status >= 500 else StatusCode.UNSET)
+    assert "private" not in record.to_json()
 
 
 def test_agent_tool_model_and_mcp_share_context_without_content(spans):
