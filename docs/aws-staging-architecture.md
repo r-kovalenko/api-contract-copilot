@@ -168,7 +168,10 @@ synthetic project, session and paused workflow, and takes a logical backup.
 It advances the source workflow before restoring the archive transactionally
 into the empty second server. The backend image checks migration heads,
 pgvector and the saved workflow. Expect source revision 4 and restored revision 3.
-The reported time covers restore and verification only.
+The reported time covers restore and initial read verification. Next the backend
+commits a new synthetic session linked to the restored project. Separate database
+connections verify two sessions on the restored copy and only the original session
+on the source. This write check runs only on the disposable rehearsal databases.
 
 The same script then tests a failed configuration rollout. It resolves the built
 backend to its local image ID once and starts three successive containers against

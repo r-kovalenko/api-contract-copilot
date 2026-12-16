@@ -83,6 +83,33 @@ revision=$(docker exec "$source_id" psql -XAt -U postgres -d restore_test -c 'SE
 [[ "$revision" == 4 ]]
 echo "Restore verified in ${SECONDS}s including backend checks. Source revision 4, restored revision 3."
 
+# Commit through the application connection, then verify from a new process.
+backend "$target_id" python - <<'PY'
+from sqlalchemy import text
+from app.db.session import get_engine
+
+with get_engine().begin() as connection:
+    connection.execute(text("""
+        INSERT INTO sessions (id, project_id, title)
+        VALUES (:session, :project, :title)
+    """), {
+        "session": "33333333-3333-4333-8333-333333333333",
+        "project": "11111111-1111-4111-8111-111111111111",
+        "title": "Post-restore review",
+    })
+PY
+session_state() {
+  docker exec "$1" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d restore_test -c "
+    SELECT count(*), count(*) FILTER (
+      WHERE id = '33333333-3333-4333-8333-333333333333'
+        AND project_id = '11111111-1111-4111-8111-111111111111'
+        AND title = 'Post-restore review'
+    ) FROM sessions"
+}
+[[ $(session_state "$target_id") == '2|1' ]] || { echo "Restored write missing" >&2; exit 1; }
+[[ $(session_state "$source_id") == '1|0' ]] || { echo "Source sessions changed" >&2; exit 1; }
+echo "Committed session verified only on the restored database."
+
 # Exercise configuration rollback against the newer source, never the restored copy.
 check_rollout() {
   local database=$1 expected=$2
