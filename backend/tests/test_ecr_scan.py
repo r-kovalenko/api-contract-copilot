@@ -15,7 +15,11 @@ TIMES = {
 
 
 def test_age_limit_includes_boundary_and_normalizes_offsets():
-    require_fresh(TIMES, 24, NOW)
+    assert require_fresh(TIMES, 24, NOW) == {
+        "checkedAt": "2026-01-02T00:00:00+00:00",
+        "imageScanCompletedAt": "2026-01-02T00:00:00+00:00",
+        "vulnerabilitySourceUpdatedAt": "2026-01-01T00:00:00+00:00",
+    }
 
 
 @pytest.mark.parametrize("field", TIMES)
@@ -58,6 +62,22 @@ def report():
 
 def check(report):
     return evaluate(json.dumps(report).encode(), REGISTRY, "backend", DIGEST)
+
+
+def test_only_reviewed_times_are_published(report):
+    timestamp = datetime.now(UTC).isoformat()
+    report["imageScanFindings"].update(
+        imageScanCompletedAt=timestamp,
+        vulnerabilitySourceUpdatedAt=timestamp,
+        checkedAt="untrusted",
+        privateField="synthetic-private",
+    )
+    assert check(report)["verified_times"] is None
+    result = evaluate(json.dumps(report).encode(), REGISTRY, "backend", DIGEST, 24)
+    times = result["verified_times"]
+    assert times["imageScanCompletedAt"] == times["vulnerabilitySourceUpdatedAt"] == timestamp
+    assert datetime.fromisoformat(times["checkedAt"]) >= datetime.fromisoformat(timestamp)
+    assert "synthetic-private" not in json.dumps(result)
 
 
 @pytest.mark.parametrize(
