@@ -5,6 +5,42 @@ import pytest
 import rehearse_demo as demo
 
 
+@pytest.mark.parametrize(
+    "endpoint", ["unix:///var/run/docker.sock", "npipe:////./pipe/docker_engine"]
+)
+def test_local_docker_check(monkeypatch, endpoint):
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.setattr(demo.shutil, "which", lambda tool: tool)
+    calls = []
+
+    def fake(*args, **kwargs):
+        calls.append(args[1])
+        return endpoint if args[1] == "context" else "linux"
+
+    monkeypatch.setattr(demo, "run", fake)
+    assert demo.prerequisites() == []
+    assert calls == ["context", "info"]
+
+
+def test_reject_remote_before_contact(monkeypatch):
+    monkeypatch.setattr(demo.shutil, "which", lambda tool: tool)
+    monkeypatch.setenv("DOCKER_HOST", "tcp://remote.example.com")
+
+    def inspect(*args, **kwargs):
+        assert args[1] == "context"
+        return "ssh://remote.example.com"
+
+    monkeypatch.setattr(demo, "run", inspect)
+    assert "DOCKER_HOST" in demo.prerequisites()[0]
+    monkeypatch.delenv("DOCKER_HOST")
+    assert "local Docker" in demo.prerequisites()[0]
+
+
+def test_missing_tools(monkeypatch):
+    monkeypatch.setattr(demo.shutil, "which", lambda tool: None)
+    assert len(demo.prerequisites()) == 3
+
+
 def test_reviewed_demo_pins():
     workflow = (demo.BACKEND.parent / ".github/workflows/ci.yml").read_text(
         encoding="utf8"
