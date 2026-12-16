@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
-from staging_preflight import EVIDENCE, REPO, handover, preflight
+from staging_preflight import JOB_EVIDENCE, REPO, handover, preflight
 
 SHA = "a" * 40
 DIGEST = "sha256:" + "b" * 64
@@ -101,23 +101,35 @@ def test_rerun_during_download():
         preflight(12, SHA, fake(rerun=True))
 
 
-@pytest.fixture
-def regression():
+def evidence_job(name, job_id):
     return {
-        "id": 87,
-        "name": "Python tests",
+        "id": job_id,
+        "name": name,
         "conclusion": "success",
         "run_id": 12,
         "head_sha": SHA,
         "runner_name": "private-runner",
         "steps": [
             {"name": name, "number": n, "conclusion": "success"}
-            for n, name in enumerate(EVIDENCE, 1)
+            for n, name in enumerate(JOB_EVIDENCE[name], 1)
         ],
     }
 
 
-def render(jobs, count=1):
+@pytest.fixture
+def regression():
+    return evidence_job("Python tests", 87)
+
+
+def render(jobs, count=1, containers=None):
+    if containers is None:
+        containers = [
+            evidence_job("Container (backend)", 88),
+            evidence_job("Container (frontend)", 89),
+        ]
+    jobs = jobs + containers
+    count += len(containers)
+
     def invoke(*args):
         assert args[-1].endswith("/runs/12/attempts/2/jobs?per_page=100")
         return json.dumps({"total_count": count, "jobs": jobs})
@@ -128,6 +140,8 @@ def render(jobs, count=1):
 def test_handover_is_a_draft_with_only_verified_evidence(regression):
     output = render([regression])
     assert output.count("/job/87#step:") == 3
+    assert "rollback](" in output and "/job/88#step:3:1" in output
+    assert "proxy" in output and "/job/89#step:2:1" in output
     assert output.count(DIGEST) == 2
     assert "owner approval pending" in output and "[x]" not in output
     assert "private-runner" not in output
@@ -156,3 +170,18 @@ def test_rejects_skipped_or_ambiguous_evidence(regression):
     regression["steps"][0]["conclusion"] = "skipped"
     with pytest.raises(ValueError):
         render([regression])
+
+
+def test_requires_both_container_rehearsals(regression):
+    backend = evidence_job("Container (backend)", 88)
+    frontend = evidence_job("Container (frontend)", 89)
+    for jobs in (
+        [backend],
+        [backend, frontend, frontend],
+        [backend | {"run_id": 13}, frontend],
+    ):
+        with pytest.raises(ValueError):
+            render([regression], containers=jobs)
+    frontend["steps"][-1]["conclusion"] = "skipped"
+    with pytest.raises(ValueError):
+        render([regression], containers=[backend, frontend])
