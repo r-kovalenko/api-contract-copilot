@@ -87,6 +87,12 @@ TLS or authentication. Local mode preserves existing database behavior.
 
 ## Frontend container modes
 
+Before starting either image, CI checks final environment names and Docker label
+keys against the credential denylist. For labels it checks the last dotted segment
+and treats hyphens like underscores. This catches names such as
+`example.app.aws-secret-access-key`. Arbitrary values and earlier build layers
+remain outside the scope of this metadata check.
+
 The same built image supports two fixed upstreams selected at runtime:
 
 | `COPILOT_PROXY_MODE` | Upstream | Use |
