@@ -13,8 +13,14 @@ cd copilot-review
 git clone https://github.com/r-kovalenko/api-contract-copilot.git
 cd api-contract-copilot
 git rev-parse HEAD
+python scripts/rehearse_demo.py --check
 python scripts/rehearse_demo.py
 ```
+
+The optional `--check` verifies Git, ripgrep and a running Linux Docker daemon
+without installing packages or launching containers. The rehearsal repeats these
+checks automatically. Clear any DOCKER_HOST override and select a local Unix
+socket or Windows named pipe context. Check Python and network access separately.
 
 For a release candidate, check out the reviewed commit before recording HEAD.
 Use python3.12 if that is the interpreter name on Linux. The script creates three

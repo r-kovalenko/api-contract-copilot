@@ -96,6 +96,20 @@ EVIDENCE = (
 )
 
 
+JOB_EVIDENCE = {
+    "Python tests": EVIDENCE,
+    "Container (backend)": (
+        "Check runtime user and baked-in credential names",
+        "Verify staging startup rejects missing runtime configuration",
+        "Verify PostgreSQL restore and backend configuration rollback",
+    ),
+    "Container (frontend)": (
+        "Check runtime user and baked-in credential names",
+        "Smoke test staging proxy with synthetic same-task upstream",
+    ),
+}
+
+
 def handover(result, invoke=gh):
     """Generate a draft from verified publication metadata and fixed evidence labels."""
     run_id, attempt, sha = result["run_id"], result["attempt"], result["commit"]
@@ -105,18 +119,6 @@ def handover(result, invoke=gh):
     jobs = data["jobs"]
     if len(jobs) != data["total_count"]:
         raise ValueError("Incomplete job list")
-    matches = [job for job in jobs if job["name"] == "Python tests"]
-    if len(matches) != 1:
-        raise ValueError("Missing or ambiguous regression job")
-    job = matches[0]
-    if (
-        job["conclusion"] != "success"
-        or job["head_sha"] != sha
-        or job["run_id"] != run_id
-        or type(job["id"]) is not int
-        or job["id"] <= 0
-    ):
-        raise ValueError("Regression job does not match the release")
     base = f"https://github.com/{REPO}"
     lines = [
         "# Release handover",
@@ -126,14 +128,30 @@ def handover(result, invoke=gh):
         f"[Commit {sha}]({base}/commit/{sha}) | [Main CI attempt {attempt}]({base}/{run}/attempts/{attempt})",
         "",
     ]
-    for label in EVIDENCE:
-        steps = [step for step in job["steps"] if step["name"] == label]
-        if len(steps) != 1 or steps[0]["conclusion"] != "success":
-            raise ValueError("Missing successful evidence step")
-        number = steps[0]["number"]
-        if type(number) is not int or number <= 0:
-            raise ValueError("Invalid step number")
-        lines.append(f"- [{label}]({base}/{run}/job/{job['id']}#step:{number}:1)")
+    lines.append("## CI evidence and local rehearsals")
+    for name, labels in JOB_EVIDENCE.items():
+        matches = [job for job in jobs if job["name"] == name]
+        if len(matches) != 1:
+            raise ValueError("Missing or ambiguous evidence job")
+        job = matches[0]
+        if (
+            job["conclusion"] != "success"
+            or job["head_sha"] != sha
+            or job["run_id"] != run_id
+            or type(job["id"]) is not int
+            or job["id"] <= 0
+        ):
+            raise ValueError("Evidence job does not match the release")
+        for label in labels:
+            steps = [step for step in job["steps"] if step["name"] == label]
+            if len(steps) != 1 or steps[0]["conclusion"] != "success":
+                raise ValueError("Missing successful evidence step")
+            number = steps[0]["number"]
+            if type(number) is not int or number <= 0:
+                raise ValueError("Invalid step number")
+            lines.append(
+                f"- [{name} - {label}]({base}/{run}/job/{job['id']}#step:{number}:1)"
+            )
     for component in ("backend", "frontend"):
         lines.append(f"- {component} `{result['images'][component]}`")
     lines.extend(
