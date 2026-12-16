@@ -16,6 +16,21 @@ import json, time
 class Handler(BaseHTTPRequestHandler):
     readiness = iter((200, 503, 200))
 
+    def do_POST(self):
+        origins = self.headers.get_all("Origin", [])
+        expected = b'{"name":"Proxy demo"}'
+        if (self.path != "/api/projects"
+            or self.headers.get("Content-Type") != "application/json"
+            or self.headers.get("Content-Length") != str(len(expected))
+            or self.rfile.read(len(expected)) != expected):
+            self.send_error(400)
+            return
+        allowed = origins == ["https://staging.example.com"]
+        self.send_response(201 if allowed else 403)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps({"origins": origins}).encode())
+
     def do_GET(self):
         if self.path in ('/api/health', '/api/ready'):
             live = self.path == '/api/health'
@@ -77,6 +92,36 @@ def check_health_routes(port):
         print(f"Staging proxy readiness {expected}, liveness 200")
 
 
+def check_write_routes(port):
+    trusted = "https://staging.example.com"
+    body = b'{"name":"Proxy demo"}'
+    for origins, status in (
+        ([trusted], 201),
+        ([], 403),
+        (["null"], 403),
+        (["https://other.example.com"], 403),
+        ([trusted, trusted], 403),
+    ):
+        connection = HTTPConnection("127.0.0.1", int(port), timeout=5)
+        try:
+            connection.putrequest("POST", "/api/projects")
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Content-Length", str(len(body)))
+            for origin in origins:
+                connection.putheader("Origin", origin)
+            connection.endheaders(body)
+            response = connection.getresponse()
+            if (
+                response.status != status
+                or response.headers.get_content_type() != "application/json"
+                or json.loads(response.read(4096)) != {"origins": origins}
+            ):
+                raise AssertionError("Proxy changed write headers, body or response")
+        finally:
+            connection.close()
+    print("Staging proxy preserved JSON writes and upstream Origin decisions")
+
+
 def smoke(image):
     suffix = uuid.uuid4().hex[:12]
     upstream, frontend = f"copilot-upstream-{suffix}", f"copilot-proxy-{suffix}"
@@ -133,6 +178,7 @@ def smoke(image):
             }
             assert response.headers["X-Content-Type-Options"] == "nosniff"
         check_health_routes(port)
+        check_write_routes(port)
         request = urllib.request.Request(
             base + "/api/probe", data=b"x" * (1024 * 1024 + 1)
         )
