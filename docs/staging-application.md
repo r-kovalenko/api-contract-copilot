@@ -110,11 +110,18 @@ here to avoid recording query identifiers; this is not a full observability setu
 
 ## Reproduce validation
 
-CI starts the built backend in staging mode twice before publication. With no
+CI tests the built backend in staging mode before publication. With no
 database URL, even valid-looking Compose fallback settings must fail. With a
 synthetic URL and no CA bundle, startup must fail at TLS validation. Both cases
 require the Uvicorn startup failure exit code and the expected diagnostic within
-45 seconds. The check searches captured logs for a random synthetic credential
+45 seconds. A third container starts with the image's system CA bundle and a
+deliberately unavailable loopback database. Liveness must return 200 and readiness
+must return the sanitized 503. Missing, null, foreign and duplicate Origin headers
+on project creation must return 403. The exact configured Origin must reach
+body validation and return 422 for an empty request. This exercises the HTTP
+boundary without writing data or establishing a real RDS connection.
+
+The check searches captured logs for a random synthetic credential
 and never prints the raw logs. A timeout or unrelated crash fails the check.
 
 To repeat on Linux with Bash, Docker, OpenSSL and GNU timeout, run
