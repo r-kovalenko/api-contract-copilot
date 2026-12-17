@@ -44,6 +44,10 @@ readable with `trace_id: null`.
 | MCP | Local client calls and Copilot server read dispatch; allowlisted operations and availability |
 | Approval/task execution | Create, decide and execute; elapsed approval wait in milliseconds |
 
+Each Copilot MCP call creates one `mcp.server` span, including busy responses.
+Only the five registered tool names appear as operations. Unknown names and
+arguments stay out of the span.
+
 The SDK supplies start/end timestamps and parent/span IDs. All explicit spans are
 sampled so new instrumented agent/tool runs have IDs even without an exporter.
 Token usage is recorded only when a provider returns bounded nonnegative numeric
