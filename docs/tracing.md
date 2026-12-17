@@ -9,7 +9,9 @@ over the network, printed, or retained in memory after a span ends. The optional
 
 Run the normal database migration (`python -m alembic upgrade head`) and start the
 backend. Every HTTP response carries an `X-Trace-ID` header. A valid W3C version-00
-`traceparent` continues that trace; malformed/zero IDs are ignored. The trace ID is
+`traceparent` continues that trace. Duplicate headers, malformed values and zero IDs
+start a fresh trace. HTTP spans label 4xx responses as `rejected` and 5xx responses
+as `failed` with error status. Response bodies stay out of traces. The trace ID is
 diagnostic metadata, never an identity, permission, or project selector. Baggage
 and tracestate are not imported.
 
