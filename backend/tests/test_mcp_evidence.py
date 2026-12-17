@@ -94,6 +94,34 @@ def test_wrong_candidate_and_changed_file_are_not_sources():
     assert "mcp_consumer_file_changed" in result.evidence_gaps
 
 
+@pytest.mark.parametrize("fault", ["line", "empty", "column", "duplicate", "query", None])
+def test_consumer_search_matches_file_context(fault):
+    class Consumer(Peer):
+        async def call(self, endpoint, operation, arguments):
+            response = await super().call(endpoint, operation, arguments)
+            if operation == "search_code":
+                hit = response.data.hits[0]
+                hit.snippet_start_column = 1 if fault == "column" else 3
+                hit.snippet_truncated = True
+                if fault == "duplicate":
+                    response.data.hits.append(hit)
+                if fault == "query":
+                    hit.snippet = "other"
+            elif operation == "get_file":
+                response.data.lines[0].text = (
+                    "  other" if fault in ("line", "query") else "  customer"
+                )
+                if fault == "empty":
+                    response.data.lines.clear()
+            return response
+
+    result = asyncio.run(gather_demo_evidence(Consumer(), "v2", fingerprint({}), "customer"))
+    assert (result.code is None) == bool(fault)
+    assert ("mcp_consumer_search_mismatch" in result.evidence_gaps) == bool(fault)
+    assert len([s for s in result.sources if s.endpoint == "provider"]) == 2
+    assert any(s.endpoint == "consumer" for s in result.sources) == (fault is None)
+
+
 def test_unmapped_version_and_no_consumer_do_not_call_peers():
     peer = Peer()
     result = asyncio.run(gather_demo_evidence(peer, None, "0" * 64, "customer", consumer=False))

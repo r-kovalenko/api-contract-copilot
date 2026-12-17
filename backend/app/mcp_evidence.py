@@ -130,6 +130,11 @@ async def gather_demo_evidence(clients, version, candidate_sha256, query, consum
         if not result.code.hits:
             result.evidence_gaps.append("mcp_consumer_no_exact_matches")
             return
+        hits = result.code.hits
+        if len({h.id for h in hits}) != len(hits) or any(query not in h.snippet for h in hits):
+            result.code = None
+            result.evidence_gaps.append("mcp_consumer_search_mismatch")
+            return
         if (
             result.code.truncated
             or result.code.skipped_entries
@@ -151,6 +156,12 @@ async def gather_demo_evidence(clients, version, candidate_sha256, query, consum
             result.evidence_gaps.append(f"mcp_consumer_file_{file.code}")
         elif file.data.file_sha256 != hit.file_sha256:
             result.evidence_gaps.append("mcp_consumer_file_changed")
+        elif not file.data.lines or not file.data.lines[0].text.startswith(
+            hit.snippet, hit.snippet_start_column - 1
+        ):
+            # The hash is supplied by the same peer. Check its two observations agree.
+            result.code = None
+            result.evidence_gaps.append("mcp_consumer_search_mismatch")
         else:
             text = "\n".join(f"{line.line}: {line.text}" for line in file.data.lines)
             source("consumer", "get_file", f"{hit.path}:{hit.line}", file.data.file_sha256, text)
