@@ -6,6 +6,11 @@ text, credentials, or paid model output. Contract rename examples reuse the repo
 synthetic customer v1/v2 examples. Labels are explicit expectations, not generated from
 retrieval output. The pinned oasdiff 1.37.0 verifies contract expectations.
 
+The CI job summary includes macro recall by split and mode, negative cases
+with results, contract pass counts, missed breaking changes and one keyword
+lookup time. Use the JSON artifact for case details. To append the same table
+locally, add `--summary review.md` to the evaluation command.
+
 ## Reproduce from the repository root
 
 Use the backend development environment described in the README, then:
@@ -179,5 +184,8 @@ keyword_under_ten_seconds is null if unavailable. This sample excludes setup and
 and does not measure end-to-end performance. In live.json, external_ms includes retries
 and external_outlier flags ten seconds or longer. Timing flags are advisory.
 A configuration_error, provider_error or unsupported answer fails the run. Passing requires
-nonempty verbatim excerpts with the expected citation and does not establish semantic accuracy.
+verbatim excerpts with the expected citation. At least one claim must include the
+complete sentence mapping `full_name` to `display_name`. A field name alone or
+an unrelated sentence from the same source fails. This checks one curated answer
+and does not establish general semantic accuracy.
 The live report omits prompts, replies, keys and exception messages.
