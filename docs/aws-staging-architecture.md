@@ -182,6 +182,13 @@ failure must return the sanitized database error. A crash or timeout fails the
 drill. Both healthy instances must read the seeded project through the API.
 The source workflow must remain completed at revision 4 without a database rewind.
 
+Finally, a separate empty database on the disposable source server receives
+all migrations through the immediate predecessor of the image's single Alembic
+head. The drill verifies the revision and inserts a synthetic project. Expect
+liveness 200 and readiness 503 while the schema is behind. After migrating
+forward to head, readiness must return 200 and the API must read that same
+project. Neither the original nor restored database is downgraded.
+
 Failed startup, dump, restore or validation stops the job. The exit trap removes
 the API and disposable databases and their anonymous volumes. After a hard interruption,
 inspect Docker for leftover drill containers before retrying. No external database
