@@ -167,6 +167,12 @@ In Actions, choose **Optional live evaluation**, select main and enter `RUN`. Ea
 dispatch can incur charges. Reruns are skipped. The offline database and contract checks
 must pass before the key is supplied to the model step. PR tests use fake providers.
 
+Before creating a provider, the live runner checks `evaluation-results/report.json`
+for the current dataset digest, engine version, complete case coverage and passing
+results. The live report includes the matching dataset digest. This consistency
+check assumes the offline report came from the trusted job. It does not establish
+the age or authenticity of an independently supplied file.
+
 One synthetic name-migration question uses the curated rename document. Before sending,
 the runner budgets two attempts, each with one input token per allowed request byte plus
 2,048 tokens of overhead and the provider output limit. Missing or invalid rates or a

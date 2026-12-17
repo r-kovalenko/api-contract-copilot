@@ -1,14 +1,33 @@
+import hashlib
 import json
 
 import pytest
 
 from app.model_provider import Claim, ProviderError, StructuredAnswer
 from evaluation import live
+from evaluation.metrics import score_contract, score_retrieval, summarize
 
 
 @pytest.fixture
 def configured(monkeypatch, tmp_path):
-    monkeypatch.setattr(live, "OUTPUT", tmp_path / "report.json")
+    monkeypatch.setattr(live, "OUTPUT", tmp_path / "live.json")
+    monkeypatch.setattr(live, "BASELINE", tmp_path / "report.json")
+    data = live.load_dataset()
+    rows = [
+        score_retrieval(c, mode, c.relevant_source_ids, set(c.relevant_source_ids))
+        for c in data.retrieval_cases
+        for mode in ("keyword", "hybrid")
+    ]
+    baseline = live.Report(
+        dataset_version=data.dataset_version,
+        dataset_sha256=hashlib.sha256(data.model_dump_json().encode()).hexdigest(),
+        engine_version=data.oasdiff_version,
+        status="passed",
+        retrieval=rows,
+        contracts=[score_contract(c, c.expected_changes) for c in data.contract_cases],
+        summaries=summarize(rows),
+    )
+    live.BASELINE.write_text(baseline.model_dump_json(), encoding="utf-8")
     for key, value in {
         "LIVE_CONFIRM": "RUN",
         "LLM_PROVIDER": "openai",
@@ -35,6 +54,26 @@ def configured(monkeypatch, tmp_path):
 def test_no_dispatch_without_consent_and_budget(configured, monkeypatch, key, value):
     monkeypatch.setenv(key, value)
     assert live.main() == 1
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("status", "failed"),
+        ("dataset_sha256", "private"),
+        ("engine_version", "other"),
+        ("retrieval", []),
+        ("contracts", []),
+        ("summaries", []),
+    ],
+)
+def test_rejects_inconsistent_baseline_before_provider(configured, field, value):
+    data = json.loads(live.BASELINE.read_text())
+    data[field] = value
+    live.BASELINE.write_text(json.dumps(data))
+    assert live.main() == 1
+    assert json.loads(live.OUTPUT.read_text())["status"] == "configuration_error"
+    assert "private" not in live.OUTPUT.read_text()
 
 
 @pytest.mark.parametrize(
@@ -69,6 +108,7 @@ def test_synthetic_report(configured, monkeypatch, mode, expected):
     raw = live.OUTPUT.read_text()
     report = json.loads(raw)
     assert report["status"] == expected
+    assert report["dataset_sha256"] == json.loads(live.BASELINE.read_text())["dataset_sha256"]
     assert report["reserved_micro_usd"] <= live.CAP_MICRO_USD
     assert "external_ms" in report
     assert "sensitive-output" not in raw and "display_name" not in raw
