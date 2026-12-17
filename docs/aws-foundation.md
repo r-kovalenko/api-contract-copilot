@@ -139,6 +139,11 @@ clock and includes the exact age boundary. A future, stale, missing or invalid
 time on either image stops the check with exit 2 and no partial summary.
 Confirm clock accuracy and obtain updated evidence before retrying.
 
+When reviewing a pair with an age limit, the checker revalidates both scans
+after fetching and processing the second image. Both summaries use the same
+final UTC `checkedAt`. If either scan or its vulnerability data expired while
+the other image was being checked, the entire review fails without a summary.
+
 ## Validate without an AWS account
 
 Install Terraform **1.17.3** from [HashiCorp releases](https://releases.hashicorp.com/terraform/1.17.3/)
