@@ -173,6 +173,15 @@ def rehearse(root):
                 time.sleep(1)
         else:
             raise RuntimeError("Demo database did not become ready")
+        print("Checking offline retrieval and contract comparisons", flush=True)
+        run(
+            python,
+            "-m",
+            "evaluation.run",
+            "--output",
+            root / "evaluation.json",
+            env=env,
+        )
         run(
             python,
             "-m",

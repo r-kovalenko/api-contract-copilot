@@ -33,6 +33,13 @@ and passes it through the environment. An unexpected or ambiguous port mapping
 stops the run before tests connect. No existing
 database URL is used.
 
+After the MCP smoke check, look for `Evaluation passed` before pytest starts.
+The rehearsal runs the same offline retrieval and contract comparison evaluation
+as CI on its empty disposable database. It removes the evaluation schema before
+the demo tests. A failed evaluation stops the rehearsal and triggers container
+cleanup. The temporary report is discarded on exit. Use the CI evaluation
+artifact for a lasting record.
+
 ## What to verify
 
 1. Look for six successful MCP operations covering provider contracts and changes

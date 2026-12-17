@@ -20,6 +20,7 @@ from evaluation.dataset import load_dataset
 
 OUTPUT = Path("evaluation-results/live.json")
 CAP_MICRO_USD = 100_000
+EXPECTED_RENAME = "Customer migration v2: replace full_name with display_name."
 
 
 def budget():
@@ -44,7 +45,11 @@ async def evaluate(report):
     data = load_dataset()
     case = next(c for c in data.retrieval_cases if c.id == "name-migration")
     doc = next(d for d in data.documents if d.key == "rename")
-    if doc.source_id not in case.relevant_source_ids or doc.project_id != case.project_id:
+    if (
+        doc.source_id not in case.relevant_source_ids
+        or doc.project_id != case.project_id
+        or EXPECTED_RENAME not in doc.text
+    ):
         raise ValueError
     request = GenerationRequest(
         question=case.question + " Quote the relevant sentence verbatim.",
@@ -57,7 +62,7 @@ async def evaluate(report):
     finally:
         elapsed = time.monotonic() - start
         report.update(external_ms=round(elapsed * 1000), external_outlier=elapsed >= 10)
-    if not answer.claims or not all(
+    if not any(EXPECTED_RENAME in claim.text for claim in answer.claims) or not all(
         claim.text.strip() and claim.text in doc.text and claim.source_ids == [str(doc.source_id)]
         for claim in answer.claims
     ):
