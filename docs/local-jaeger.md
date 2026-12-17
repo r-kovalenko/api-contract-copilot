@@ -12,7 +12,9 @@ docker compose -f compose.yaml -f compose.tracing.yaml logs --tail 30 backend
 ```
 
 The smoke command performs a read against a missing synthetic repository. It
-checks the rejected tool span in Jaeger and fails if the synthetic query appears.
+checks that Jaeger links `demo.check` → `tool.dispatch` → `retrieval.code`
+through parent references in one trace. The tool must show rejection and the
+search must show failure. The check fails if the synthetic query appears.
 Open the printed link or visit http://127.0.0.1:16686 and select
 `api-contract-copilot`. For a real demo request, paste its X-Trace-ID into
 Jaeger's trace lookup. Each JSON diagnostic line on stderr includes trace_id,
