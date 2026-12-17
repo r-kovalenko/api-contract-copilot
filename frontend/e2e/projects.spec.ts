@@ -164,10 +164,19 @@ test('upload JSON and YAML, reject duplicates, reload and choose project-scoped 
     const rejectedId = await sessions.inputValue();
     expect(rejectedId).not.toBe(sessionId);
     const rejectedPath = `${projectPath}/sessions/${rejectedId}`;
-    const decision = page.waitForResponse(response =>
-      response.url().endsWith(`${rejectedPath}/approval/decision`) && response.request().method() === 'POST');
-    await approvalCard.getByRole('button', { name: 'Reject proposal' }).click();
-    expect((await decision).ok()).toBeTruthy();
+    await expect(approvalCard.getByText('pending', { exact: true })).toBeVisible();
+    await approvalCard.getByText('Exact proposal identity').click();
+    await expect(approvalCard.getByText(plan.id, { exact: true })).toBeVisible();
+    const reject = approvalCard.getByRole('button', { name: 'Reject proposal' });
+    await expect(reject).toBeEnabled();
+    const [decision] = await Promise.all([
+      page.waitForResponse(response =>
+        response.url().endsWith(`${rejectedPath}/approval/decision`) && response.request().method() === 'POST',
+      { timeout: 10_000 }),
+      reject.press('Enter'),
+    ]);
+    expect(decision.ok()).toBeTruthy();
+    expect(decision.request().postDataJSON().decision).toBe('reject');
     const rejection = approvalCard.getByText('Rejected. No task will be created from this proposal.');
     await expect(rejection).toBeVisible();
     await sessions.selectOption(sessionId);
