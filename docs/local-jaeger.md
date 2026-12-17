@@ -37,6 +37,11 @@ Jaeger logs and rerun the smoke command once ready. Application operations do
 not wait for delivery. The collector uses the internal Compose network and
 Jaeger loses traces when stopped. Avoid sharing logs or trace IDs publicly.
 
+In the comparison screen, expand **Analysis trace ID** after saving an analysis
+or reopening a saved run. Paste the ID into local Jaeger to find the original
+analysis request. Historical records may lack an ID. An ID can exist even when
+export was disabled or the trace has expired.
+
 Return to the normal stack with the following commands. Database volumes remain.
 
 ```powershell
