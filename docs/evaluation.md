@@ -143,7 +143,7 @@ the pending approval. Cross-project decisions must fail. Replaying a rejection
 creates no task. Replaying an approval and execution creates exactly one
 internal task with the reviewed payload.
 
-Two additional cases stop either MCP server at startup. The surviving evidence
+Three additional cases stop one or both MCP servers at startup. The surviving evidence
 must remain available and the report and migration plan must preserve the gap.
 These cases stop at planning. This is an API regression with a simulated restart.
 The browser walkthrough and retrieval quality scores run separately.
@@ -153,7 +153,7 @@ to set DEMO_MCP_ENDPOINTS, install the pinned oasdiff binary, and set
 TEST_DATABASE_URL to an empty disposable database ending in `_test`.
 The test migrates and tears down that database. Run
 `python -m pytest tests/test_database_integration.py -k real_demo_mcp_saved_analysis -v`.
-Without the demo endpoints, local runs skip these three cases.
+Without the demo endpoints, local runs skip these four cases.
 
 
 ## Optional live evaluation
