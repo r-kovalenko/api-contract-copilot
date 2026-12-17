@@ -7,6 +7,29 @@ import httpx
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
 
 URL = "http://collector:4318/v1/traces"
+MAX_RESPONSE = 16 * 1024
+
+
+def accepted(response: httpx.Response) -> bool:
+    """A successful HTTP response may still report dropped spans."""
+    if response.status_code != 200:
+        return False
+    body = bytearray()
+    for chunk in response.iter_bytes(chunk_size=4096):
+        if len(body) + len(chunk) > MAX_RESPONSE:
+            return False
+        body.extend(chunk)
+    try:
+        result = json.loads(body)
+    except (ValueError, RecursionError):
+        return False
+    if not isinstance(result, dict):
+        return False
+    partial = result.get("partialSuccess", {})
+    if not isinstance(partial, dict):
+        return False
+    rejected = partial.get("rejectedSpans", 0)
+    return (type(rejected) is int and rejected == 0) or rejected == "0"
 
 
 def scalar(value):
@@ -64,9 +87,14 @@ class LocalExporter(SpanExporter):
             ]
         }
         try:
-            with httpx.Client(timeout=2, trust_env=False, follow_redirects=False) as client:
+            with httpx.Client(
+                timeout=2,
+                trust_env=False,
+                follow_redirects=False,
+                headers={"Accept-Encoding": "identity"},
+            ) as client:
                 with client.stream("POST", URL, json=payload) as response:
-                    if response.status_code == 200:
+                    if accepted(response):
                         return SpanExportResult.SUCCESS
         except httpx.HTTPError:
             pass

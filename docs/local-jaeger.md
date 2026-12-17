@@ -32,10 +32,19 @@ span_id, span, outcome and duration_ms. Match the trace ID across lines.
 Export runs only with COPILOT_LOCAL_TRACING=1, using the fixed internal collector
 address, no proxy or redirects. A background processor queues 512 spans and sends
 up to 64 per batch every 500 ms. On overload or collector outage traces can be
-lost. A trace_export_failed line indicates a failed batch. Check collector and
+lost. A trace_export_failed line indicates a failed batch, including an HTTP
+200 response reporting rejected spans or an invalid or oversized JSON reply
+(over 16 KiB). A warning with zero rejections counts as accepted. The exporter
+discards collector messages and does not replay partially accepted batches.
+Check collector and
 Jaeger logs and rerun the smoke command once ready. Application operations do
 not wait for delivery. The collector uses the internal Compose network and
 Jaeger loses traces when stopped. Avoid sharing logs or trace IDs publicly.
+
+In the comparison screen, expand **Analysis trace ID** after saving an analysis
+or reopening a saved run. Paste the ID into local Jaeger to find the original
+analysis request. Historical records may lack an ID. An ID can exist even when
+export was disabled or the trace has expired.
 
 Return to the normal stack with the following commands. Database volumes remain.
 

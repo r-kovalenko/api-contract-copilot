@@ -140,7 +140,16 @@ def test_requires_unique_pinned_demo_checkouts(bad):
         demo_links(SHA, lambda *args: bad)
 
 
-def render(jobs, count=1, containers=None):
+def security_jobs():
+    return [
+        evidence_job(name, n)
+        for n, name in enumerate(
+            (k for k in JOB_EVIDENCE if k.startswith("Security /")), 90
+        )
+    ]
+
+
+def render(jobs, count=1, containers=None, security=None):
     if containers is None:
         containers = [
             evidence_job("Container (backend)", 88),
@@ -148,6 +157,10 @@ def render(jobs, count=1, containers=None):
         ]
     jobs = jobs + containers
     count += len(containers)
+    if security is None:
+        security = security_jobs()
+    jobs += security
+    count += len(security)
 
     def invoke(*args):
         if "/contents/" in args[-1]:
@@ -172,6 +185,24 @@ def test_handover_is_a_draft_with_only_verified_evidence(regression):
     assert output.count(DIGEST) == 2
     assert "owner approval pending" in output and "[x]" not in output
     assert "private-runner" not in output
+    assert output.count("[Security /") == 5
+    assert "Audit all locked Python dependencies" in output
+    assert "CodeQL (python)](" in output
+
+
+def test_security_evidence_must_be_complete_and_successful(regression):
+    jobs = security_jobs()
+    with pytest.raises(ValueError):
+        render([regression], security=jobs[:-1])
+    with pytest.raises(ValueError):
+        render([regression], security=jobs + [jobs[0]])
+    jobs[-1]["conclusion"] = "failure"
+    with pytest.raises(ValueError):
+        render([regression], security=jobs)
+    jobs = security_jobs()
+    jobs[0]["steps"][0]["conclusion"] = "skipped"
+    with pytest.raises(ValueError):
+        render([regression], security=jobs)
 
 
 @pytest.mark.parametrize(
