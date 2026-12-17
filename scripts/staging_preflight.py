@@ -100,6 +100,14 @@ EVIDENCE = (
 
 JOB_EVIDENCE = {
     "Python tests": EVIDENCE,
+    "Security / Secret scan": ("Scan history without exposing matched values",),
+    "Security / Python security": ("Audit all locked Python dependencies",),
+    "Security / Frontend dependency audit": (
+        "Audit frontend dependencies with expiring development exception",
+    ),
+    # CodeQL step names contain the action revision. Link the stable job instead.
+    "Security / CodeQL (python)": (),
+    "Security / CodeQL (javascript-typescript)": (),
     "Container (backend)": (
         "Check runtime user and baked-in credential names",
         "Verify staging startup rejects missing runtime configuration",
@@ -178,6 +186,8 @@ def handover(result, invoke=gh):
             or job["id"] <= 0
         ):
             raise ValueError("Evidence job does not match the release")
+        if not labels:
+            lines.append(f"- [{name}]({base}/{run}/job/{job['id']})")
         for label in labels:
             steps = [step for step in job["steps"] if step["name"] == label]
             if len(steps) != 1 or steps[0]["conclusion"] != "success":

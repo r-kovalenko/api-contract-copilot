@@ -87,3 +87,7 @@ session ends. Pre-stream wrong-project/missing resources return 404, bad cursors
 and unavailable storage 503. After HTTP 200, failures use the sanitized transport_error
 frame instead. Responses set `text/event-stream`, `Cache-Control: no-cache, no-store`
 and `X-Accel-Buffering: no`; the existing Nginx proxy honors the buffering header.
+
+In **Live activity**, expand an event's trace ID to look up its originating
+request in local Jaeger. Replayed events retain the original ID. Missing or
+malformed IDs are hidden without interrupting playback. Keep trace IDs private.
