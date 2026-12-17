@@ -179,7 +179,20 @@ def test_response_budget(monkeypatch, reads):
     assert result.structured_content == {"error": {"code": "response_too_large"}}
 
 
-@pytest.mark.parametrize("data", [b"x" * (mcp.MAX_REQUEST_BYTES + 1), b"\xff\n", b""])
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"{}" + b" " * (mcp.MAX_REQUEST_BYTES - 2) + b"\n",
+        b"\xff\n",
+        b"",
+        b"{}",
+        b"{\n",
+        b'{"method":"tools/list","method":"tools/call"}\n',
+        b'{"params":{"arguments":{"project_id":"a","project\\u005fid":"b"}}}\n',
+        b'{"id":NaN}\n',
+        b"[" * 4000 + b"]" * 4000 + b"\n",
+    ],
+)
 def test_invalid_stdio_frames_close(data):
     async def scenario():
         with pytest.raises(StopAsyncIteration):
@@ -189,7 +202,20 @@ def test_invalid_stdio_frames_close(data):
 
 
 def test_stdio_frame_boundary():
-    data = b"x" * (mcp.MAX_REQUEST_BYTES - 1) + b"\n"
+    data = b"{}" + b" " * (mcp.MAX_REQUEST_BYTES - 3) + b"\n"
+    assert asyncio.run(anext(mcp.BoundedInput(io.BytesIO(data)))) == data.decode()
+
+
+def test_frame_depth_is_independent_of_python_recursion_limit():
+    limit = mcp.MAX_JSON_DEPTH
+    data = b'{"a":' * limit + b"0" + b"}" * limit + b"\n"
+    assert asyncio.run(anext(mcp.BoundedInput(io.BytesIO(data)))) == data.decode()
+    with pytest.raises(StopAsyncIteration):
+        asyncio.run(anext(mcp.BoundedInput(io.BytesIO(b"[" + data[:-1] + b"]\n"))))
+
+
+def test_separate_objects_may_reuse_field_names():
+    data = b'{"id":1,"params":{"id":2}}\r\n'
     assert asyncio.run(anext(mcp.BoundedInput(io.BytesIO(data)))) == data.decode()
 
 

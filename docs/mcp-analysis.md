@@ -105,6 +105,8 @@ Unit tests cover independent endpoint failure, candidate mismatch, changed files
 project isolation, operation dispatch and summary provenance. PostgreSQL tests
 cover immutable saved reports, durable MCP results and safe downgrade behavior.
 CI uses the same pinned demo revisions as #59, uploads both real fixtures, then
-runs saved analysis with both servers available and with either server exiting.
+runs saved analysis with both servers available, either server exiting and both
+exiting. A simultaneous outage must preserve both gaps in the saved report and
+migration plan, with no MCP sources or affected files.
 All model tests stay offline. The client remains a launcher of trusted local code,
 not a sandbox for arbitrary MCP servers.

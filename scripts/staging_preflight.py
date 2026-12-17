@@ -91,6 +91,8 @@ def preflight(run_id, commit, invoke=gh):
 
 EVIDENCE = (
     "Offline retrieval and contract evaluation",
+    "Checkout reviewed provider demo",
+    "Checkout reviewed consumer demo",
     "Test pinned MCP demos and full Python suite",
     "Browser project walkthrough with PostgreSQL",
 )
@@ -108,6 +110,39 @@ JOB_EVIDENCE = {
         "Smoke test staging proxy with synthetic same-task upstream",
     ),
 }
+
+
+def demo_links(sha, invoke):
+    """Read the selected commit's fixed CI checkout blocks without executing it."""
+    workflow = invoke(
+        "api",
+        "--hostname",
+        "github.com",
+        "-H",
+        "Accept: application/vnd.github.raw+json",
+        f"repos/{REPO}/contents/.github/workflows/ci.yml?ref={sha}",
+    )
+    links = []
+    for demo in ("provider", "consumer"):
+        repo = f"r-kovalenko/api-{demo}-demo"
+        heading = f"      - name: Checkout reviewed {demo} demo"
+        block = (
+            re.escape(heading) + r"\n"
+            r"        uses: actions/checkout@[a-f0-9]{40}(?: +#[^\n]*)?\n"
+            r"        with:\n"
+            rf"          repository: {re.escape(repo)}\n"
+            r"          ref: ([a-f0-9]{40})\n"
+            rf"          path: \.ci-demos/{demo}\n"
+            r"          persist-credentials: false\n(?=      - )"
+        )
+        matches = re.findall("^" + block, workflow, re.MULTILINE)
+        if len(matches) != 1 or workflow.splitlines().count(heading) != 1:
+            raise ValueError("Missing or ambiguous pinned demo checkout")
+        revision = matches[0]
+        links.append(
+            f"- [{demo} {revision}](https://github.com/{repo}/commit/{revision})"
+        )
+    return links
 
 
 def handover(result, invoke=gh):
@@ -128,6 +163,7 @@ def handover(result, invoke=gh):
         f"[Commit {sha}]({base}/commit/{sha}) | [Main CI attempt {attempt}]({base}/{run}/attempts/{attempt})",
         "",
     ]
+    lines.extend(["## Demo revisions pinned in CI", "", *demo_links(sha, invoke), ""])
     lines.append("## CI evidence and local rehearsals")
     for name, labels in JOB_EVIDENCE.items():
         matches = [job for job in jobs if job["name"] == name]
