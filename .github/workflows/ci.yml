@@ -88,6 +88,7 @@ jobs:
           python -m pytest
           ../scripts/test_rehearse_demo.py ../scripts/test_verify_publication.py
           ../scripts/test_staging_preflight.py ../scripts/test_check_runtime_image.py
+          ../scripts/test_rollback_preflight.py
       - run: ruff check .
       - run: ruff format --check .
       - name: Offline retrieval and contract evaluation
