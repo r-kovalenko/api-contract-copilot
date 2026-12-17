@@ -52,7 +52,8 @@ def test_reviewed_demo_pins():
         )
 
 
-def test_isolated_rehearsal_cleans_up_after_failure(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure", ["evaluation.run", "pytest", None])
+def test_isolated_rehearsal_cleans_up(tmp_path, monkeypatch, failure):
     monkeypatch.setenv("POSTGRES_PASSWORD", "existing")
     monkeypatch.setattr(demo.secrets, "token_hex", lambda size: "synthetic-random")
     monkeypatch.setenv("TEST_DATABASE_URL", "existing")
@@ -69,7 +70,9 @@ def test_isolated_rehearsal_cleans_up_after_failure(tmp_path, monkeypatch):
             return "created"
         if args[:2] == ("docker", "port"):
             return "127.0.0.1:51234"
-        if "pytest" in args:
+        if "evaluation.run" in args or "pytest" in args:
+            if "evaluation.run" in args:
+                assert args[-2:] == ("--output", tmp_path / "evaluation.json")
             env = kwargs["env"]
             assert "OPENAI_API_KEY" not in env
             assert "POSTGRES_PASSWORD" not in env
@@ -81,11 +84,21 @@ def test_isolated_rehearsal_cleans_up_after_failure(tmp_path, monkeypatch):
                 "provider",
                 "consumer",
             }
-            raise subprocess.CalledProcessError(1, args)
+            if failure in args:
+                raise subprocess.CalledProcessError(1, args)
 
     monkeypatch.setattr(demo, "run", fake_run)
-    with pytest.raises(subprocess.CalledProcessError):
+    if failure:
+        with pytest.raises(subprocess.CalledProcessError):
+            demo.rehearse(tmp_path)
+    else:
         demo.rehearse(tmp_path)
+    stages = [args[2] for args in calls if "evaluation.run" in args or "pytest" in args]
+    assert stages == (
+        ["evaluation.run"]
+        if failure == "evaluation.run"
+        else ["evaluation.run", "pytest"]
+    )
     assert calls[-1] == ("docker", "rm", "-f", "created")
 
 
