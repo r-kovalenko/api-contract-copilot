@@ -157,6 +157,27 @@ test('upload JSON and YAML, reject duplicates, reload and choose project-scoped 
   await expect(approvalCard.getByText(plan.id, { exact: true })).toBeVisible();
   await expect(approvalCard.getByText(task.digest, { exact: true })).toBeVisible();
   await expect(approvalCard.getByRole('button', { name: 'Create approved internal task' })).toHaveCount(0);
+  await test.step('Reject the same plan in a separate session and reopen both decisions', async () => {
+    const sessions = page.getByLabel('Recent project sessions');
+    await page.getByRole('button', { name: 'Start review session' }).click();
+    await page.getByRole('button', { name: 'Prepare task proposal' }).click();
+    const rejectedId = await sessions.inputValue();
+    expect(rejectedId).not.toBe(sessionId);
+    const rejectedPath = `${projectPath}/sessions/${rejectedId}`;
+    const decision = page.waitForResponse(response =>
+      response.url().endsWith(`${rejectedPath}/approval/decision`) && response.request().method() === 'POST');
+    await approvalCard.getByRole('button', { name: 'Reject proposal' }).click();
+    expect((await decision).ok()).toBeTruthy();
+    const rejection = approvalCard.getByText('Rejected. No task will be created from this proposal.');
+    await expect(rejection).toBeVisible();
+    await sessions.selectOption(sessionId);
+    await expect(approvalCard.getByText(taskReceipt, { exact: true })).toBeVisible();
+    await sessions.selectOption(rejectedId);
+    await expect(rejection).toBeVisible();
+    await expect(approvalCard.getByRole('button', { name: 'Create approved internal task' })).toHaveCount(0);
+    await expect(approvalCard.getByRole('button', { name: 'Approve proposal' })).toHaveCount(0);
+    expect((await page.request.get(`${rejectedPath}/migration-task`)).status()).toBe(404);
+  });
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.getByRole('button', { name: /Customer API migration/ }).click();
   await page.getByRole('button', { name: 'Manage contracts' }).click();
