@@ -65,6 +65,12 @@ addition rather than inferred semantic equivalence. Human explanations accompany
 
 ## Holdout policy and limitations
 
+The loader rejects cross-split reuse of a question (ignoring case and whitespace
+differences), a project-scoped retrieval request or an ordered contract pair.
+Mode and result limit are ignored because the runner sets both. JSON object key
+order does not distinguish contract pairs. Review paraphrases and related
+scenarios manually.
+
 Use development cases for retrieval tuning. Reserve held-out case labels for final
 assessment; do not change labels to make a failed score pass. Retrieval documents are
 split by topic; contract splits are by scenario, with shared synthetic API structure.

@@ -10,6 +10,33 @@ from app.contract_validation import parse_contract
 from evaluation.dataset import Dataset, load_dataset
 
 
+@pytest.mark.parametrize("kind", ["question", "retrieval", "contract"])
+def test_holdout_rejects_reused_inputs_under_new_ids(kind):
+    data = load_dataset().model_dump(mode="json")
+    if kind == "contract":
+        original = data["contract_cases"][0]
+        duplicate = dict(original, id="copy", split="held_out")
+        duplicate["baseline"] = dict(reversed(list(original["baseline"].items())))
+        data["contract_cases"].append(duplicate)
+    else:
+        original = next(
+            c
+            for c in data["retrieval_cases"]
+            if c["split"] == "development" and c["kind"] == "negative"
+        )
+        duplicate = copy.deepcopy(original)
+        duplicate.update(id="copy", split="held_out")
+        if kind == "question":
+            duplicate["question"] = "  " + original["question"].upper()
+            duplicate["request"]["query"] = "different"
+        else:
+            duplicate["question"] = "Different wording?"
+            duplicate["request"].update(mode="hybrid", limit=1)
+        data["retrieval_cases"].append(duplicate)
+    with pytest.raises(ValidationError, match="both splits"):
+        Dataset.model_validate(data)
+
+
 def test_manifest_is_versioned_synthetic_and_contains_holdout():
     data = load_dataset()
     assert len(data.documents) == 10
