@@ -55,21 +55,39 @@ def test_cli_rejects_non_test_databases(url):
 @pytest.mark.parametrize("status,expected", [("passed", 0), ("failed", 1), ("error", 2)])
 def test_cli_exit_status_and_sanitized_artifact(monkeypatch, tmp_path, status, expected):
     import json
-    from types import SimpleNamespace
 
     from evaluation import run
 
     path = tmp_path / "report.json"
-    monkeypatch.setattr("sys.argv", ["evaluation", "--output", str(path)])
+    output = tmp_path / "summary.md"
+    output.write_text("Earlier checks\n")
+    monkeypatch.setattr("sys.argv", ["evaluation", "--output", str(path), "--summary", str(output)])
 
     def fake_run(_):
         if status == "error":
             raise ValueError("private-password")
-        return SimpleNamespace(
-            status=status, model_dump_json=lambda **_: json.dumps({"status": status})
+        data = load_dataset()
+        case = next(c for c in data.contract_cases if c.id == "endpoint-removal")
+        return run.Report(
+            status=status,
+            dataset_version="synthetic",
+            dataset_sha256="a" * 64,
+            engine_version="test",
+            keyword_fixture_ms=12.5,
+            contracts=[score_contract(case, case.expected_changes if status == "passed" else [])],
+            retrieval=[],
+            summaries=summarize([]),
         )
 
     monkeypatch.setattr(run, "run_database", fake_run)
     assert run.main() == expected
     assert json.loads(path.read_text())["status"] == status
     assert "private" not in path.read_text()
+    markdown = output.read_text()
+    assert markdown.startswith("Earlier checks\n## Offline evaluation")
+    assert "private" not in markdown and "endpoint-removal" not in markdown
+    if expected == 2:
+        assert "unavailable" in markdown
+    else:
+        assert f"Missed breaking changes **{expected}**" in markdown
+        assert "12.500 ms" in markdown and "held_out | hybrid" in markdown

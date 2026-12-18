@@ -23,10 +23,22 @@ it('submits the selected stable IDs once and confirms escaped partial results', 
   expect(url).toBe('/api/projects/p1/analyses');
   expect(JSON.parse(init.body as string)).toEqual({ comparison_id: 'c1', change_id: props.changeId, code_query: 'full_name', knowledge_query: 'customer migration', repository: 'consumer' });
   expect((screen.getByLabelText('Exact code search term') as HTMLInputElement).closest('fieldset')?.disabled).toBe(true);
-  resolve(json(receipt, 201));
+  resolve(json({ ...receipt, trace_id: '1'.repeat(32) }, 201));
   await screen.findByText('Analysis saved.');
+  await user.click(screen.getByText('Analysis trace ID'));
+  expect(screen.getByText('1'.repeat(32)).closest('details')?.open).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
   expect(screen.getByText('Saved with evidence gaps')).toBeTruthy();
   expect(document.querySelector('img')).toBeNull();
+});
+it.each([null, '0'.repeat(32), 'private-value'])('hides missing or invalid trace metadata (%s)', async trace_id => {
+  const user = userEvent.setup();
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ ...receipt, trace_id }, 201)));
+  render(<AnalysisStart {...props} />); await fill(user);
+  await user.click(screen.getByRole('button', { name: 'Analyze impact' }));
+  await screen.findByText('Analysis saved.');
+  expect(screen.queryByText('Analysis trace ID')).toBeNull();
+  expect(screen.queryByText('private-value')).toBeNull();
 });
 it('retains inputs for validation errors and never retries automatically', async () => {
   const user = userEvent.setup(); const fetch = vi.fn().mockResolvedValue(json({}, 422)); vi.stubGlobal('fetch', fetch);

@@ -20,6 +20,17 @@ const saved: AnalysisReport = {
   },
 };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
+it('distinguishes simultaneous MCP outages from an empty search', () => {
+  render(<ReportDetails analysis={{ ...saved, report: { ...saved.report, code: null, affected_files: [],
+    evidence_gaps: ['mcp_provider_connection_failed', 'mcp_consumer_connection_failed', 'constructor', malicious],
+  } }} />);
+  expect(screen.getByText(/provider MCP server was unavailable/)).toBeTruthy();
+  expect(screen.getByText(/consumer MCP server was unavailable/)).toBeTruthy();
+  expect(screen.getAllByText(/start a new analysis after recovery/)).toHaveLength(1);
+  expect(screen.getByText('Evidence unavailable: constructor.')).toBeTruthy();
+  expect(screen.queryByText(/No exact matches/)).toBeNull();
+  expect(document.querySelector('img')).toBeNull();
+});
 it('renders MCP provenance as text and navigates its citations', async () => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   render(<ReportDetails analysis={{ ...saved, report: { ...saved.report,
