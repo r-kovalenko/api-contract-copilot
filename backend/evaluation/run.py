@@ -162,9 +162,34 @@ def run_database(value: str) -> Report:
         engine.dispose()
 
 
+def summary(report: Report) -> str:
+    passed = sum(case.passed for case in report.contracts)
+    missed = sum(case.missed_breaking for case in report.contracts)
+    latency = report.keyword_fixture_ms
+    timing = "unavailable" if latency is None else f"{latency:.3f} ms"
+    lines = [
+        "## Offline evaluation",
+        "",
+        f"Contract cases passed **{passed}/{len(report.contracts)}**. "
+        f"Missed breaking changes **{missed}**.",
+        f"Single keyword lookup after indexing | {timing}",
+        "",
+        "| Split | Mode | Macro recall@5 | Negative cases with results | Gate |",
+        "| --- | --- | ---: | ---: | --- |",
+    ]
+    for row in report.summaries:
+        lines.append(
+            f"| {row.split} | {row.mode} | {row.macro_recall_at_5:.1%} | "
+            f"{row.negative_cases_with_results}/{row.negative_cases} | "
+            f"{'Pass' if row.passed else 'Fail'} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("evaluation-results/report.json"))
+    parser.add_argument("--summary", type=Path, help="Append aggregate Markdown results")
     args = parser.parse_args()
     try:
         report = run_database(os.environ.get("TEST_DATABASE_URL", ""))
@@ -176,6 +201,9 @@ def main() -> int:
         code = 2
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(payload + "\n", encoding="utf-8")
+    if args.summary:
+        with args.summary.open("a", encoding="utf-8") as stream:
+            stream.write(summary(report) if code != 2 else "## Offline evaluation unavailable\n")
     print("Evaluation " + ("passed" if code == 0 else "failed") + "; report written.")
     return code
 

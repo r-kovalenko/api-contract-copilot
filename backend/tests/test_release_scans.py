@@ -1,7 +1,7 @@
 import io
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -16,6 +16,7 @@ REGISTRY = "123456789012"
         ("complete", 0),
         ("fresh", 0),
         ("stale", 2),
+        ("expired_during_review", 2),
         ("backend", 1),
         ("frontend", 1),
         ("missing", 2),
@@ -29,6 +30,22 @@ REGISTRY = "123456789012"
     ],
 )
 def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
+    timed = case in ("fresh", "stale", "expired_during_review")
+    start = datetime.now(UTC)
+    if case == "expired_during_review":
+
+        class ReadClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return start
+
+        class DecisionClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return start + timedelta(seconds=30)
+
+        monkeypatch.setattr("check_ecr_scan.datetime", ReadClock)
+        monkeypatch.setattr("check_release_scans.datetime", DecisionClock)
     paths = []
     images = {}
     for component, letter in (("backend", "a"), ("frontend", "b")):
@@ -45,8 +62,10 @@ def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
                 "findings": [{"severity": severity, "description": "synthetic-private"}],
             },
         }
-        if case in ("fresh", "stale"):
-            now = datetime.now(UTC).isoformat()
+        if timed:
+            now = start.isoformat()
+            if case == "expired_during_review" and component == "backend":
+                now = (start - timedelta(hours=24) + timedelta(seconds=15)).isoformat()
             report["imageScanFindings"].update(
                 imageScanCompletedAt=now,
                 vulnerabilitySourceUpdatedAt=0
@@ -84,7 +103,7 @@ def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
     monkeypatch.setattr(
         sys, "argv", ["check", REGISTRY, "--backend", paths[0], "--frontend", paths[1]]
     )
-    if case in ("fresh", "stale"):
+    if timed:
         sys.argv.extend(["--max-age-hours", "24"])
     if expected == 2:
         with pytest.raises(SystemExit) as error:
@@ -100,3 +119,5 @@ def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
         result = json.loads(out)
         assert set(result["scans"]) == {"backend", "frontend"}
         assert result["blocked"] is bool(expected)
+        if case == "fresh":
+            assert len({s["verified_times"]["checkedAt"] for s in result["scans"].values()}) == 1
