@@ -63,6 +63,15 @@ removing only that identified container. Never substitute a shared database.
 Use synthetic inputs only. The local preview lacks authentication and the fake
 model cannot establish live answer quality or latency.
 
+## Save revision evidence
+
+From a clean checkout, run `python scripts/rehearse_demo.py --record ../review.json`
+to save a successful rehearsal. Choose a new path outside the checkout. The
+command checks the main revision before and after the run, verifies both demo
+checkouts against their pins and refuses dirty checkouts or existing output files.
+The JSON records the three commits and completed checks. It contains no logs or
+database settings. This local record still requires review against CI evidence.
+
 ## Release review
 
 In the CI browser walkthrough, the reviewer approves one internal task and

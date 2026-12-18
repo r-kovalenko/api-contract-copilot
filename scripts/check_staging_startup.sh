@@ -40,11 +40,20 @@ expect_rejection "missing database URL" "Configure a complete PostgreSQL DATABAS
 expect_rejection "missing CA bundle" "Configure verified database TLS" \
   -e DATABASE_URL="postgresql+psycopg://demo:$canary@db.example.com/demo"
 
+# Keep the same usable trust store and URL as the positive startup below.
+# Only the query string should cause rejection in each isolated container.
+ca=/etc/ssl/certs/ca-certificates.crt
+database="postgresql+psycopg://demo:$canary@127.0.0.1:5432/demo"
+for option in 'sslmode=disable' 'sslmode=require' 'sslmode=verify-full&hostaddr=127.0.0.2'; do
+  expect_rejection "unsafe database option $option" "Configure verified database TLS" \
+    -e COPILOT_DB_CA_FILE="$ca" -e DATABASE_URL="$database?$option"
+done
+
 # Exercise the real HTTP middleware with a valid local trust bundle and no DB.
 container=$(docker run -d --network none -e APP_ENV=staging -e LLM_PROVIDER=fake \
   -e COPILOT_PUBLIC_ORIGIN=https://staging.example.com \
-  -e COPILOT_DB_CA_FILE=/etc/ssl/certs/ca-certificates.crt \
-  -e DATABASE_URL="postgresql+psycopg://demo:$canary@127.0.0.1:5432/demo" "$image")
+  -e COPILOT_DB_CA_FILE="$ca" \
+  -e DATABASE_URL="$database?sslmode=verify-full" "$image")
 timeout 60 docker exec -i "$container" python - <<'PY'
 import json
 import time

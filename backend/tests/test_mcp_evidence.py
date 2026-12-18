@@ -12,6 +12,21 @@ from app.mcp_evidence import fingerprint, gather_demo_evidence, project_demo_con
 from app.tool_registry import DemoEvidenceResult, ToolRegistry
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        '{"endpoints":{},"endpoints":{},"versions":{}}',
+        '{"endpoints":{},"versions":{"release":"v1","releas\\u0065":"v2"}}',
+        '{"endpoints":{},"versions":{}},"private":{},"private":{}',
+    ],
+)
+def test_ambiguous_project_config(monkeypatch, entry):
+    project = uuid4()
+    monkeypatch.setenv("COPILOT_MCP_PROJECTS", '{"' + str(project) + '":' + entry + "}")
+    with pytest.raises(ValueError, match="^Invalid MCP configuration$"):
+        project_demo_config(project)
+
+
 class Peer:
     def __init__(self, failure=None, changed=False):
         self.failure, self.changed = failure, changed

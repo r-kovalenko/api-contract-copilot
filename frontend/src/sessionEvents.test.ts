@@ -21,6 +21,12 @@ it('skips matching approval and workflow updates but refreshes changes and unrel
   expect(alreadyDisplayed(parse('task', {}), session, saved)).toBe(false);
 });
 const payload = (sequence = 1) => JSON.stringify({ project_id: project, session_id: session, analysis_id: null, sequence, created_at: '2026-01-01T00:00:00Z', data: { kind: 'message', resource_id: session, sequence } });
+it.each([null, 12, '0'.repeat(32), 'private', '<img src=x>'])('ignores malformed trace metadata (%s)', trace_id => {
+  const raw = JSON.stringify({ ...JSON.parse(payload()), trace_id });
+  const event = parseEvent(raw, 'message', cursor(1), project, session);
+  expect(event.traceId).toBeUndefined();
+  expect(event.label).toBe('Message saved');
+});
 class Source extends EventTarget {
   static instances: Source[] = [];
   onopen: (() => void) | null = null;

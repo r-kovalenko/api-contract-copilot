@@ -196,9 +196,47 @@ def rehearse(root):
         run("docker", "rm", "-f", container, timeout=30)
 
 
+def clean_revision(path):
+    revision = run("git", "rev-parse", "HEAD", cwd=path, capture=True)
+    if not re.fullmatch("[0-9a-f]{40}", revision) or run(
+        "git",
+        "status",
+        "--porcelain",
+        "--untracked-files=normal",
+        cwd=path,
+        capture=True,
+    ):
+        raise ValueError("Recording requires a clean Git checkout")
+    return revision
+
+
+def record_rehearsal(root, output):
+    if output.exists():
+        raise FileExistsError("Choose a new rehearsal record path")
+    revision = clean_revision(BACKEND.parent)
+    rehearse(root)
+    if clean_revision(BACKEND.parent) != revision:
+        raise ValueError("Main checkout changed during rehearsal")
+    demos = {name: clean_revision(root / name) for name in PINS}
+    if demos != PINS:
+        raise ValueError("Unexpected demo revisions")
+    record = {
+        "schema_version": 1,
+        "commits": {"copilot": revision, **demos},
+        "passed": ["demo_mcp_smoke", "offline_evaluation", "saved_analysis_regression"],
+    }
+    with output.open("x", encoding="utf-8") as stream:
+        json.dump(record, stream, indent=2)
+        stream.write("\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--record", type=Path, help="Save successful rehearsal revisions as JSON"
+    )
+    mode.add_argument(
         "--check", action="store_true", help="Check tools and Docker only"
     )
     args = parser.parse_args()
@@ -209,4 +247,11 @@ if __name__ == "__main__":
         print("Git, ripgrep and local Linux Docker checks passed")
         raise SystemExit(0)
     with tempfile.TemporaryDirectory(prefix="copilot-demo-") as directory:
-        rehearse(Path(directory).resolve())
+        root = Path(directory).resolve()
+        if args.record:
+            try:
+                record_rehearsal(root, args.record)
+            except (ValueError, OSError) as error:
+                parser.error(str(error))
+        else:
+            rehearse(root)
