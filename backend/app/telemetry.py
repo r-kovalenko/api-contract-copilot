@@ -145,14 +145,10 @@ class TraceRequests:
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         # Accept only the fixed W3C traceparent shape. Ignore baggage and tracestate.
-        values = [
-            v.decode("ascii", errors="ignore")
-            for k, v in scope.get("headers", [])
-            if k == b"traceparent" and len(v) == 55
-        ]
-        parent = values[0] if len(values) == 1 else ""
-        if not re.fullmatch(r"00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]", parent):
-            parent = ""
+        values = [v for k, v in scope.get("headers", []) if k.lower() == b"traceparent"]
+        parent = ""
+        if len(values) == 1 and re.fullmatch(rb"00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]", values[0]):
+            parent = values[0].decode("ascii")
         context = TraceContextTextMapPropagator().extract({"traceparent": parent})
         with span("http.request", context=context) as current:
 
@@ -160,7 +156,10 @@ class TraceRequests:
                 if message["type"] == "http.response.start":
                     current.set_attribute("http.status_code", message["status"])
                     if message["status"] >= 500:
+                        current.set_attribute("outcome", "failed")
                         current.set_status(Status(StatusCode.ERROR))
+                    elif message["status"] >= 400:
+                        current.set_attribute("outcome", "rejected")
                     message = dict(message)
                     message["headers"] = list(message.get("headers", [])) + [
                         (b"x-trace-id", trace_id().encode())

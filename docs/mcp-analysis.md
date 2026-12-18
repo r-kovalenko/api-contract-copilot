@@ -101,6 +101,12 @@ those runs and associated execution plans before reverting to older code.
 
 ## Verification
 
+Each consumer hit must include the literal query and have a unique ID. When
+the first hit's file is available at the same hash, its snippet must match
+the returned line at the reported column. A contradiction drops the consumer
+search result and records `mcp_consumer_search_mismatch`. Provider evidence
+remains available. This consistency check cannot authenticate the peer.
+
 Unit tests cover independent endpoint failure, candidate mismatch, changed files,
 project isolation, operation dispatch and summary provenance. PostgreSQL tests
 cover immutable saved reports, durable MCP results and safe downgrade behavior.
