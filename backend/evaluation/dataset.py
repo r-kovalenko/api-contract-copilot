@@ -82,8 +82,22 @@ class Dataset(FixtureModel):
         unique([d.key for d in self.documents])
         unique([d.source_id for d in self.documents])
         unique([c.id for c in self.retrieval_cases + self.contract_cases])
+        # Score both modes at five results. A different label, mode or limit
+        # cannot make the same evaluation input an independent holdout.
+        split_by_input = {}
+
+        def register(key, split):
+            if split_by_input.setdefault(key, split) != split:
+                raise ValueError("Evaluation input appears in both splits")
+
+        for case in self.contract_cases:
+            pair = json.dumps([case.baseline, case.candidate], sort_keys=True)
+            register(("contract", pair), case.split)
         sources = {d.source_id: d for d in self.documents}
         for case in self.retrieval_cases:
+            register(("question", " ".join(case.question.casefold().split())), case.split)
+            request = case.request.model_copy(update={"mode": "keyword", "limit": 5})
+            register(("retrieval", case.project_id, request), case.split)
             unique(case.relevant_source_ids)
             if (case.kind == "negative") != (not case.relevant_source_ids):
                 raise ValueError("Only negative cases have no relevant sources")

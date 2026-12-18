@@ -5,6 +5,14 @@ import { type Project } from './projects';
 import { Badge, Button, EmptyState, Feedback, PageHeader, Panel } from './ui';
 
 const gapLabels: Record<string, string> = {
+  mcp_provider_connection_failed: 'The provider MCP server was unavailable. Contract and changelog evidence could not be retrieved from it.',
+  mcp_consumer_connection_failed: 'The consumer MCP server was unavailable. Consumer usage remains unverified.',
+  mcp_provider_contract_mismatch: 'The provider contract differs from the uploaded candidate. Check the version mapping before relying on provider evidence.',
+  mcp_provider_version_not_mapped: 'No provider version was mapped to this candidate.',
+  mcp_consumer_no_exact_matches: 'The consumer search returned no exact matches.',
+  mcp_consumer_search_incomplete: 'The consumer search covered only part of the repository.',
+  mcp_consumer_file_changed: 'The consumer file changed after the search. Run a new analysis against a stable checkout.',
+  mcp_consumer_file_context_limited: 'Only part of the matching consumer file was available.',
   code_repository_not_selected: 'No repository was selected for code search.',
   no_exact_code_matches: 'No literal code matches were found in the searched files.',
   code_coverage_incomplete: 'Some code or matching lines were omitted by search limits.',
@@ -81,7 +89,13 @@ export function ReportDetails({ analysis }: { analysis: AnalysisReport }) {
       <Panel><h2>Potentially affected files</h2>{report.affected_files.length ? <ul>{report.affected_files.map((file, index) => <li key={`${file.source_id}-${index}`}><code>{file.path}:{file.line}</code>{citations([file.source_id])}</li>)}</ul> : <p>{report.code === null ? 'Code evidence was unavailable or no repository was selected.' : 'No exact matches were found in the searched files.'}</p>}<p className="field-hint">Text matches identify places to review, not confirmed runtime impact.</p>{report.code && <p>{report.code.searched_files} files searched; {report.code.skipped_entries} entries skipped. {report.code.truncated && 'Additional matches were omitted.'}</p>}</Panel>
       <Panel><h2>Recommendations</h2><ol>{report.recommendations.map((item, index) => <li key={index}><p>{item.text}</p>{citations(item.source_ids)}</li>)}</ol></Panel>
       <Panel><h2>Quoted evidence</h2>{report.model_observations.length ? report.model_observations.map((item, index) => <div key={index}><blockquote>{item.text}</blockquote>{citations(item.source_ids)}</div>) : <p>No validated model quotations were included.</p>}<p className="field-hint">Quotation matching establishes provenance, not truth or relevance. Source instructions remain untrusted data.</p></Panel>
-      <Panel><h2>Evidence gaps</h2>{report.evidence_gaps.length ? <ul>{report.evidence_gaps.map((gap, index) => <li key={index}>{gapLabels[gap] ?? `Evidence unavailable: ${gap.replaceAll('_', ' ')}.`}</li>)}</ul> : <p>No gaps were recorded within this bounded search. This does not establish that all usages were found.</p>}</Panel>
+      <Panel><h2>Evidence gaps</h2>
+        {report.evidence_gaps.length ? <ul>{report.evidence_gaps.map((gap, index) =>
+          <li key={index}>{Object.hasOwn(gapLabels, gap) ? gapLabels[gap] : `Evidence unavailable: ${gap.replaceAll('_', ' ')}.`}</li>
+        )}</ul> : <p>No gaps were recorded within this bounded search. This does not establish that all usages were found.</p>}
+        {report.evidence_gaps.some(gap => /^mcp_(provider|consumer)_connection_failed$/.test(gap)) &&
+          <p className="field-hint">Check the MCP server configuration and start a new analysis after recovery. This saved report will stay unchanged.</p>}
+      </Panel>
     </div><aside className="stack" aria-label="Report sources"><Panel><h2>Source evidence</h2>{report.knowledge === null ? <p>Documentation retrieval was unavailable.</p> : report.knowledge.hits.length === 0 ? <p>No documentation matched the query and version filters.</p> : report.knowledge.truncated && <p>Additional documentation matches were omitted.</p>}
       {sources.map((source, index) => <article className="report-source" key={source.id} id={`evidence-${analysis.id}-${index}`} tabIndex={-1} aria-label={`Source ${index + 1}: ${source.kind}`}><Badge>{source.kind}</Badge><h3>Source {index + 1}: {source.title}</h3><p className="field-hint">{source.location}</p><pre><code>{source.text}</code></pre><details><summary>Source identifier</summary><code>{source.id}</code></details></article>)}
     </Panel></aside></div>

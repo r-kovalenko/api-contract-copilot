@@ -117,7 +117,16 @@ function SessionWorkspace({ project, analysis, session }: { project: string; ana
       {snapshot.approval && <ApprovalCard key={`${snapshot.approval.digest}-${snapshot.approval.status}-${snapshot.approval.workflow.revision}`} approval={snapshot.approval} disabled={disabled} taskId={snapshot.taskId} onDecision={decision => perform(`${base}/approval/decision`, { decision, digest: snapshot.approval!.digest, expected_revision: snapshot.approval!.workflow.revision }, true)} onExecute={() => perform(`${base}/migration-task`, { digest: snapshot.approval!.digest, expected_revision: snapshot.approval!.workflow.revision })} />}
       <Panel aria-label="Tool activity"><h3>Tool activity</h3>{snapshot.tools.length ? <ul>{snapshot.tools.map(t => <li key={t.id}>{t.operation} · {t.status}</li>)}</ul> : <p>No saved tool attempts.</p>}</Panel>
     </>}
-    <Panel aria-label="Live activity"><h3>Live activity</h3><p className="field-hint">Latest 50 validated notifications. Saved cards show current state.</p>{activity.length ? <ol>{activity.map(e => <li key={e.sequence}>{e.label}</li>)}</ol> : <p>No new events.</p>}</Panel>
+    <Panel aria-label="Live activity"><h3>Live activity</h3>
+      <p className="field-hint">Latest 50 validated notifications. Saved cards show current state.</p>
+      {activity.length ? <ol>{activity.map(e => <li key={e.sequence}>
+        {e.label}
+        {e.traceId && <details>
+          <summary>Trace ID for event {e.sequence}</summary>
+          <code dir="ltr" style={{ overflowWrap: 'anywhere' }}>{e.traceId}</code>
+        </details>}
+      </li>)}</ol> : <p>No new events.</p>}
+    </Panel>
   </div>;
 }
 
