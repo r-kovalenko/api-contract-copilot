@@ -5,6 +5,45 @@ import pytest
 import rehearse_demo as demo
 
 
+def test_record_only_verified_commits_and_checks(tmp_path, monkeypatch):
+    output = tmp_path / "record.json"
+    monkeypatch.setattr(demo, "rehearse", lambda root: None)
+    monkeypatch.setattr(
+        demo, "clean_revision", lambda path: demo.PINS.get(path.name, "c" * 40)
+    )
+    demo.record_rehearsal(tmp_path, output)
+    assert json.loads(output.read_text()) == {
+        "schema_version": 1,
+        "commits": {"copilot": "c" * 40, **demo.PINS},
+        "passed": ["demo_mcp_smoke", "offline_evaluation", "saved_analysis_regression"],
+    }
+    with pytest.raises(FileExistsError):
+        demo.record_rehearsal(tmp_path, output)
+
+
+@pytest.mark.parametrize("failure", ["dirty", "changed", "wrong_pin", "test_failure"])
+def test_failed_rehearsal_creates_no_record(tmp_path, monkeypatch, failure):
+    output = tmp_path / "record.json"
+    revisions = iter(["a" * 40, "b" * 40 if failure == "changed" else "a" * 40])
+
+    def git(*args, cwd, capture):
+        if "status" in args:
+            return " M private-file" if failure == "dirty" else ""
+        if cwd == demo.BACKEND.parent:
+            return next(revisions)
+        return "e" * 40 if failure == "wrong_pin" else demo.PINS[cwd.name]
+
+    def rehearsal(root):
+        if failure == "test_failure":
+            raise subprocess.CalledProcessError(1, ["pytest"])
+
+    monkeypatch.setattr(demo, "run", git)
+    monkeypatch.setattr(demo, "rehearse", rehearsal)
+    with pytest.raises((ValueError, subprocess.CalledProcessError)):
+        demo.record_rehearsal(tmp_path, output)
+    assert not output.exists()
+
+
 @pytest.mark.parametrize(
     "endpoint", ["unix:///var/run/docker.sock", "npipe:////./pipe/docker_engine"]
 )

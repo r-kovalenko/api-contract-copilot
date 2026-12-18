@@ -41,7 +41,7 @@ it('keeps plan generation available for an already loaded message but refreshes 
   async function notify(sequence: number, resource: string) {
     await act(async () => {
       stream.dispatchEvent(new MessageEvent('message', {
-        data: JSON.stringify({ project_id: p, session_id: s, analysis_id: a, sequence,
+          data: JSON.stringify({ project_id: p, session_id: s, analysis_id: a, sequence, trace_id: 'b'.repeat(32),
           created_at: new Date().toISOString(), data: { kind: 'message', resource_id: resource, sequence } }),
         lastEventId: `${p}:session.${s}:${sequence}`,
       }));
@@ -49,6 +49,8 @@ it('keeps plan generation available for an already loaded message but refreshes 
     });
   }
   await notify(1, a);
+  expect(screen.getByText('Trace ID for event 1')).toBeTruthy();
+  expect(screen.getByText('b'.repeat(32)).closest('details')?.open).toBe(false);
   expect(reads).toBe(before);
   expect(generate.disabled).toBe(false);
   await notify(2, planId);

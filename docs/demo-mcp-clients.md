@@ -8,6 +8,9 @@ The supported endpoints are the synthetic provider and consumer repositories,
 launched over **local stdio** with their own Python environments. HTTP/SSE, URLs,
 remote hosts, custom shell commands, and environment overrides are not supported.
 Nothing is launched unless an operator explicitly configures a local checkout.
+Use unique JSON keys throughout both configuration variables. Duplicate project
+IDs, endpoint names, paths or version keys invalidate the configuration before
+launch. The smoke command reports the setting name without exposing its contents.
 
 ## Run locally
 

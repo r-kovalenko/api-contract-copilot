@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.code_search import SearchResult
-from app.demo_mcp_clients import DemoClients, load_endpoints
+from app.demo_mcp_clients import DemoClients, load_endpoints, parse_demo_config
 
 
 class MCPSource(BaseModel):
@@ -39,11 +39,7 @@ def fingerprint(specification: dict) -> str:
 def project_demo_config(project_id):
     """Only this project's operator configuration can grant access to either demo."""
     raw = os.environ.get("COPILOT_MCP_PROJECTS", "{}")
-    if len(raw.encode()) > 65536:
-        raise ValueError("Invalid MCP configuration")
-    mapping = json.loads(raw)
-    if not isinstance(mapping, dict):
-        raise ValueError("Invalid MCP configuration")
+    mapping = parse_demo_config(raw, 65536)
     selected = mapping.get(str(project_id))
     if selected is None:
         return None
