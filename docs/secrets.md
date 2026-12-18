@@ -54,7 +54,14 @@ foundation does not copy existing GitHub secrets or create secret values.
 
 In Actions, run **Check environment configuration** from `main`, select the protected environment and complete its required review. The check reports only invalid setting names. Correct them in that environment and rerun. The default fake provider needs no API key. The workflow passes the OpenAI key only for an explicit OpenAI live configuration. Anthropic is unsupported.
 
-The check validates the target, origin, CA path format and provider settings. It checks only that required secrets contain nonblank text. It cannot verify the database URL, credentials, actual mount or connectivity. Backend startup and readiness perform separate checks. The workflow never connects to a database, calls a model or deploys anything. Ordinary CI uses synthetic values.
+The check validates the target, origin, CA path format and provider settings.
+It checks PostgreSQL URL syntax, required credentials, hostname, optional port
+and database name offline. Percent-encode special characters in credentials.
+Omit `sslmode` for the runtime default or supply `verify-full` once. Connection
+overrides such as `host`, `service` and `password` in the query are rejected.
+Only backend startup and readiness can check the mounted CA and live connection.
+The workflow never connects to a database, calls a model or deploys anything.
+Ordinary CI uses synthetic values.
 
 In a future deployment job, bind `environment: staging` or `environment: production`, inject `${{ secrets.NAME }}` into only the step that needs it, and pass it to the hosting provider's server-side secret store. Prefer OIDC for cloud authentication instead of a persistent cloud access key. Configure the trust policy for the exact repository and environment once the host is chosen.
 

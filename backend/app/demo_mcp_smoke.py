@@ -7,7 +7,11 @@ from app.demo_mcp_clients import DemoClients, load_endpoints
 
 
 async def run() -> int:
-    clients = DemoClients(load_endpoints(os.environ.get("DEMO_MCP_ENDPOINTS", "")))
+    try:
+        clients = DemoClients(load_endpoints(os.environ.get("DEMO_MCP_ENDPOINTS", "")))
+    except (ValueError, OSError):
+        print("Invalid DEMO_MCP_ENDPOINTS configuration")
+        return 1
     calls = [
         ("provider", "get_openapi_spec", {"version": "v1"}),
         ("provider", "get_api_version", {"version": "v2"}),
