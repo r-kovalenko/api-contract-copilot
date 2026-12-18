@@ -118,9 +118,12 @@ here to avoid recording query identifiers; this is not a full observability setu
 
 CI tests the built backend in staging mode before publication. With no
 database URL, even valid-looking Compose fallback settings must fail. With a
-synthetic URL and no CA bundle, startup must fail at TLS validation. Both cases
-require the Uvicorn startup failure exit code and the expected diagnostic within
-45 seconds. A third container starts with the image's system CA bundle and a
+synthetic URL and no CA bundle, startup must fail at TLS validation. With the
+system CA bundle available, separate containers must still reject disabled TLS,
+encryption without hostname verification (`sslmode=require`) and a `hostaddr`
+override alongside `verify-full`. Each rejection requires the Uvicorn startup
+failure exit code and expected diagnostic within 45 seconds. The positive
+control starts with explicit `verify-full`, the same system CA bundle and a
 deliberately unavailable loopback database. Liveness must return 200 and readiness
 must return the sanitized 503. Missing, null, foreign and duplicate Origin headers
 on project creation must return 403. The exact configured Origin must reach
