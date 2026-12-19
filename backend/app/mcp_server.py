@@ -21,6 +21,7 @@ from app.comparison import ComparisonError, ComparisonResult, ContractChange, co
 from app.db.session import get_engine
 from app.knowledge import KnowledgeError, KnowledgeSearch
 from app.knowledge_schemas import KnowledgeRequest, KnowledgeResult
+from app.telemetry import operation as trace_operation
 from app.telemetry import traced
 
 MAX_RESPONSE_BYTES = 1024 * 1024
@@ -139,7 +140,6 @@ def failure(code: str) -> types.CallToolResult:
     )
 
 
-@traced("mcp.server")
 def read_tool(
     engine: Engine, project_id: UUID, name: str, arguments: dict[str, Any]
 ) -> types.CallToolResult:
@@ -202,7 +202,10 @@ def create_server(project_id: UUID, engine: Engine) -> Server:
             ]
         )
 
+    @traced("mcp.server")
     async def call_tool(context, params):
+        if params.name in TOOLS:
+            trace_operation(params.name)
         # Reject bursts rather than accumulating work waiting for the database.
         try:
             limiter.acquire_nowait()
