@@ -289,3 +289,7 @@ and alarms for no healthy targets, task restarts, API 5xx and RDS storage/CPU pr
 | Hostname / operator / allowed CIDR | Pending; do not put secrets or personal details in the public PR |
 | RPO/RTO and backup retention | Proposed above; owner acceptance and drill pending |
 | Provisioning authorization | Not granted by this document or PR |
+
+### Failed restore rehearsal
+
+Before timing a clean restore, the local rehearsal creates a conflicting workflow table on the disposable target. It requires the expected conflict, checks that project and session tables were rolled back and verifies the original marker row. Only then does it remove the fixture and retry the same archive. This checks PostgreSQL transaction behavior locally. A staging snapshot recovery exercise is still required.
