@@ -1,6 +1,7 @@
 """One opt-in synthetic evaluation. No provider content enters the report."""
 
 import asyncio
+import hashlib
 import json
 import os
 import time
@@ -16,8 +17,11 @@ from app.model_provider import (
     generate_evidence,
     provider_from_environment,
 )
-from evaluation.dataset import load_dataset
+from evaluation.dataset import Dataset, load_dataset
+from evaluation.metrics import summarize
+from evaluation.run import Report
 
+BASELINE = Path("evaluation-results/report.json")
 OUTPUT = Path("evaluation-results/live.json")
 CAP_MICRO_USD = 100_000
 EXPECTED_RENAME = "Customer migration v2: replace full_name with display_name."
@@ -34,6 +38,35 @@ def budget():
     return reserve
 
 
+def verify_baseline(data: Dataset) -> str:
+    with BASELINE.open("rb") as stream:
+        raw = stream.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError("Oversized baseline")
+    baseline = Report.model_validate_json(raw, strict=True)
+    digest = hashlib.sha256(data.model_dump_json().encode()).hexdigest()
+    expected = sorted(
+        (case.id, case.split, mode)
+        for case in data.retrieval_cases
+        for mode in ("keyword", "hybrid")
+    )
+    if (
+        baseline.schema_version != 1
+        or baseline.status != "passed"
+        or baseline.dataset_sha256 != digest
+        or baseline.dataset_version != data.dataset_version
+        or baseline.engine_version != data.oasdiff_version
+        or sorted((r.case_id, r.split, r.mode) for r in baseline.retrieval) != expected
+        or sorted((c.case_id, c.split) for c in baseline.contracts)
+        != sorted((c.id, c.split) for c in data.contract_cases)
+        or not all(c.passed for c in baseline.contracts)
+        or baseline.summaries != summarize(baseline.retrieval)
+        or not all(s.passed for s in baseline.summaries)
+    ):
+        raise ValueError("Missing matching offline results")
+    return digest
+
+
 async def evaluate(report):
     if (
         os.getenv("LIVE_CONFIRM") != "RUN"
@@ -43,6 +76,7 @@ async def evaluate(report):
         raise ValueError
     report["reserved_micro_usd"] = budget()
     data = load_dataset()
+    report["dataset_sha256"] = verify_baseline(data)
     case = next(c for c in data.retrieval_cases if c.id == "name-migration")
     doc = next(d for d in data.documents if d.key == "rename")
     if (

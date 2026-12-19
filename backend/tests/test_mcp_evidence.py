@@ -12,6 +12,21 @@ from app.mcp_evidence import fingerprint, gather_demo_evidence, project_demo_con
 from app.tool_registry import DemoEvidenceResult, ToolRegistry
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        '{"endpoints":{},"endpoints":{},"versions":{}}',
+        '{"endpoints":{},"versions":{"release":"v1","releas\\u0065":"v2"}}',
+        '{"endpoints":{},"versions":{}},"private":{},"private":{}',
+    ],
+)
+def test_ambiguous_project_config(monkeypatch, entry):
+    project = uuid4()
+    monkeypatch.setenv("COPILOT_MCP_PROJECTS", '{"' + str(project) + '":' + entry + "}")
+    with pytest.raises(ValueError, match="^Invalid MCP configuration$"):
+        project_demo_config(project)
+
+
 class Peer:
     def __init__(self, failure=None, changed=False):
         self.failure, self.changed = failure, changed
@@ -92,6 +107,34 @@ def test_wrong_candidate_and_changed_file_are_not_sources():
     assert result.sources == []
     assert "mcp_provider_contract_mismatch" in result.evidence_gaps
     assert "mcp_consumer_file_changed" in result.evidence_gaps
+
+
+@pytest.mark.parametrize("fault", ["line", "empty", "column", "duplicate", "query", None])
+def test_consumer_search_matches_file_context(fault):
+    class Consumer(Peer):
+        async def call(self, endpoint, operation, arguments):
+            response = await super().call(endpoint, operation, arguments)
+            if operation == "search_code":
+                hit = response.data.hits[0]
+                hit.snippet_start_column = 1 if fault == "column" else 3
+                hit.snippet_truncated = True
+                if fault == "duplicate":
+                    response.data.hits.append(hit)
+                if fault == "query":
+                    hit.snippet = "other"
+            elif operation == "get_file":
+                response.data.lines[0].text = (
+                    "  other" if fault in ("line", "query") else "  customer"
+                )
+                if fault == "empty":
+                    response.data.lines.clear()
+            return response
+
+    result = asyncio.run(gather_demo_evidence(Consumer(), "v2", fingerprint({}), "customer"))
+    assert (result.code is None) == bool(fault)
+    assert ("mcp_consumer_search_mismatch" in result.evidence_gaps) == bool(fault)
+    assert len([s for s in result.sources if s.endpoint == "provider"]) == 2
+    assert any(s.endpoint == "consumer" for s in result.sources) == (fault is None)
 
 
 def test_unmapped_version_and_no_consumer_do_not_call_peers():

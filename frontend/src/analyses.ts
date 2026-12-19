@@ -4,6 +4,7 @@ export interface AnalysisInput {
   repository?: string; provider?: string;
 }
 export interface AnalysisSummary {
+  trace_id?: string | null;
   id: string; project_id: string; comparison_id: string; change_id: string; created_at: string;
 }
 export interface AnalysisReceipt extends AnalysisSummary {

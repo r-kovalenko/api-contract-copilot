@@ -6,6 +6,11 @@ text, credentials, or paid model output. Contract rename examples reuse the repo
 synthetic customer v1/v2 examples. Labels are explicit expectations, not generated from
 retrieval output. The pinned oasdiff 1.37.0 verifies contract expectations.
 
+The CI job summary includes macro recall by split and mode, negative cases
+with results, contract pass counts, missed breaking changes and one keyword
+lookup time. Use the JSON artifact for case details. To append the same table
+locally, add `--summary review.md` to the evaluation command.
+
 ## Reproduce from the repository root
 
 Use the backend development environment described in the README, then:
@@ -59,6 +64,12 @@ means no normalized changelog. The apparent rename deliberately expects removal 
 addition rather than inferred semantic equivalence. Human explanations accompany each.
 
 ## Holdout policy and limitations
+
+The loader rejects cross-split reuse of a question (ignoring case and whitespace
+differences), a project-scoped retrieval request or an ordered contract pair.
+Mode and result limit are ignored because the runner sets both. JSON object key
+order does not distinguish contract pairs. Review paraphrases and related
+scenarios manually.
 
 Use development cases for retrieval tuning. Reserve held-out case labels for final
 assessment; do not change labels to make a failed score pass. Retrieval documents are
@@ -166,6 +177,12 @@ Use current upper bounds for that model in **whole USD per million tokens**, rou
 In Actions, choose **Optional live evaluation**, select main and enter `RUN`. Each new
 dispatch can incur charges. Reruns are skipped. The offline database and contract checks
 must pass before the key is supplied to the model step. PR tests use fake providers.
+
+Before creating a provider, the live runner checks `evaluation-results/report.json`
+for the current dataset digest, engine version, complete case coverage and passing
+results. The live report includes the matching dataset digest. This consistency
+check assumes the offline report came from the trusted job. It does not establish
+the age or authenticity of an independently supplied file.
 
 One synthetic name-migration question uses the curated rename document. Before sending,
 the runner budgets two attempts, each with one input token per allowed request byte plus

@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.code_search import SearchResult
-from app.demo_mcp_clients import DemoClients, load_endpoints
+from app.demo_mcp_clients import DemoClients, load_endpoints, parse_demo_config
 
 
 class MCPSource(BaseModel):
@@ -39,11 +39,7 @@ def fingerprint(specification: dict) -> str:
 def project_demo_config(project_id):
     """Only this project's operator configuration can grant access to either demo."""
     raw = os.environ.get("COPILOT_MCP_PROJECTS", "{}")
-    if len(raw.encode()) > 65536:
-        raise ValueError("Invalid MCP configuration")
-    mapping = json.loads(raw)
-    if not isinstance(mapping, dict):
-        raise ValueError("Invalid MCP configuration")
+    mapping = parse_demo_config(raw, 65536)
     selected = mapping.get(str(project_id))
     if selected is None:
         return None
@@ -130,6 +126,11 @@ async def gather_demo_evidence(clients, version, candidate_sha256, query, consum
         if not result.code.hits:
             result.evidence_gaps.append("mcp_consumer_no_exact_matches")
             return
+        hits = result.code.hits
+        if len({h.id for h in hits}) != len(hits) or any(query not in h.snippet for h in hits):
+            result.code = None
+            result.evidence_gaps.append("mcp_consumer_search_mismatch")
+            return
         if (
             result.code.truncated
             or result.code.skipped_entries
@@ -151,6 +152,12 @@ async def gather_demo_evidence(clients, version, candidate_sha256, query, consum
             result.evidence_gaps.append(f"mcp_consumer_file_{file.code}")
         elif file.data.file_sha256 != hit.file_sha256:
             result.evidence_gaps.append("mcp_consumer_file_changed")
+        elif not file.data.lines or not file.data.lines[0].text.startswith(
+            hit.snippet, hit.snippet_start_column - 1
+        ):
+            # The hash is supplied by the same peer. Check its two observations agree.
+            result.code = None
+            result.evidence_gaps.append("mcp_consumer_search_mismatch")
         else:
             text = "\n".join(f"{line.line}: {line.text}" for line in file.data.lines)
             source("consumer", "get_file", f"{hit.path}:{hit.line}", file.data.file_sha256, text)

@@ -6,9 +6,10 @@ import re
 import subprocess
 import sys
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 
-from check_ecr_scan import MAX_BYTES, evaluate, unique_fields
+from check_ecr_scan import MAX_BYTES, evaluate, require_fresh, unique_fields
 
 COMPONENTS = ("backend", "frontend")
 
@@ -90,6 +91,14 @@ def review(
             with path.open("rb") as stream:
                 raw = stream.read(MAX_BYTES + 1)
         results[component] = evaluate(raw, registry, component, digest, max_age_hours)
+    if max_age_hours is not None:
+        # Fetching the second scan can consume the first scan's remaining lifetime.
+        # Recheck only normalized timestamps, without retaining two raw reports.
+        decision_time = datetime.now(UTC)
+        for result in results.values():
+            result["verified_times"] = require_fresh(
+                result["verified_times"], max_age_hours, decision_time
+            )
     return {
         "commit": metadata["commit"],
         "run_id": metadata["run_id"],

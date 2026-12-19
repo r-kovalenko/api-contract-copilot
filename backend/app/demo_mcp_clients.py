@@ -1,4 +1,4 @@
-"""Explicit, read-only local demo MCP clients (not yet connected to analysis)."""
+"""Explicit, read-only local demo MCP clients for project evidence."""
 
 import asyncio
 import hashlib
@@ -45,14 +45,32 @@ class DemoEndpoint:
             raise ValueError("Demo executable or server not found")
 
 
+def parse_demo_config(raw: str, limit: int) -> dict:
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate MCP configuration field")
+            result[key] = value
+        return result
+
+    try:
+        if len(raw.encode("utf-8")) > limit:
+            raise ValueError
+        data = json.loads(raw, object_pairs_hook=unique)
+        if not isinstance(data, dict):
+            raise ValueError
+        return data
+    except (ValueError, RecursionError):
+        raise ValueError("Invalid MCP configuration") from None
+
+
 def load_endpoints(raw: str) -> dict[str, DemoEndpoint]:
     """Parse optional operator config. No URLs, command arguments, or custom environment."""
     if not raw:
         return {}
-    if len(raw.encode("utf-8")) > 16384:
-        raise ValueError("Endpoint configuration too large")
-    data = json.loads(raw)
-    if not isinstance(data, dict) or set(data) - set(OPERATIONS):
+    data = parse_demo_config(raw, 16384)
+    if set(data) - set(OPERATIONS):
         raise ValueError("Unknown demo endpoint")
     endpoints = {}
     for name, item in data.items():
