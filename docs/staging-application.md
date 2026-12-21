@@ -59,6 +59,8 @@ logout/revocation and direct-task access denial require later live infrastructur
 
 ## Verified PostgreSQL TLS
 
+Deployment validation and runtime TLS setup require a database hostname of at most 253 characters with nonempty labels of up to 63 characters. Labels cannot start or end in a hyphen. Explicit ports must be in the range 1–65535.
+
 The shared database engine factory (including online Alembic migrations) forces
 `sslmode=verify-full` and uses the mounted `COPILOT_DB_CA_FILE`. It disables GSS
 encryption preference so it cannot substitute for the required TLS connection.

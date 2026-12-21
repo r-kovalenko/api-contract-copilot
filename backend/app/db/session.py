@@ -1,5 +1,4 @@
 import os
-import re
 import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -10,7 +9,7 @@ from sqlalchemy import URL, Engine, create_engine, event, make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session
 
-from app.deployment import deployed
+from app.deployment import deployed, valid_database_host
 
 
 def database_url() -> URL:
@@ -59,7 +58,8 @@ def create_database_engine(url: URL) -> Engine:
             if (
                 not ca.is_absolute()
                 or not ca.is_file()
-                or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", url.host or "")
+                or not valid_database_host(url.host)
+                or (url.port is not None and not 1 <= url.port <= 65535)
             ):
                 raise ValueError("Missing TLS configuration")
             # Reject malformed bundles before creating a connection pool.
