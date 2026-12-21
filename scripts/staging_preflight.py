@@ -12,6 +12,18 @@ from verify_publication import DIGEST
 REPO = "r-kovalenko/api-contract-copilot"
 
 
+def read_evidence(raw):
+    def unique_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate evidence field")
+            result[key] = value
+        return result
+
+    return json.loads(raw, object_pairs_hook=unique_fields)
+
+
 def gh(*args):
     return subprocess.run(
         ["gh", *args], capture_output=True, check=True, timeout=60, text=True
@@ -24,7 +36,7 @@ def preflight(run_id, commit, invoke=gh):
     endpoint = f"repos/{REPO}/actions/runs/{run_id}"
 
     def check_run():
-        run = json.loads(invoke("api", "--hostname", "github.com", endpoint))
+        run = read_evidence(invoke("api", "--hostname", "github.com", endpoint))
         expected = {
             "id": run_id,
             "path": ".github/workflows/ci.yml",
@@ -40,7 +52,8 @@ def preflight(run_id, commit, invoke=gh):
             raise ValueError("Expected successful main CI for this commit")
         attempt = run["run_attempt"]
         if (
-            run["head_repository"]["full_name"] != REPO
+            type(run["id"]) is not int
+            or run["head_repository"]["full_name"] != REPO
             or type(attempt) is not int
             or attempt < 1
         ):
@@ -65,7 +78,7 @@ def preflight(run_id, commit, invoke=gh):
             path = Path(directory) / "publication.json"
             if path.is_symlink() or not path.is_file() or path.stat().st_size > 4096:
                 raise ValueError("Invalid publication file")
-            record = json.loads(path.read_bytes())
+            record = read_evidence(path.read_bytes())
         expected = {
             "schema_version": 1,
             "attempt": attempt,
@@ -158,9 +171,9 @@ def handover(result, invoke=gh):
     run_id, attempt, sha = result["run_id"], result["attempt"], result["commit"]
     run = f"actions/runs/{run_id}"
     endpoint = f"repos/{REPO}/{run}/attempts/{attempt}/jobs?per_page=100"
-    data = json.loads(invoke("api", "--hostname", "github.com", endpoint))
+    data = read_evidence(invoke("api", "--hostname", "github.com", endpoint))
     jobs = data["jobs"]
-    if len(jobs) != data["total_count"]:
+    if type(data["total_count"]) is not int or len(jobs) != data["total_count"]:
         raise ValueError("Incomplete job list")
     base = f"https://github.com/{REPO}"
     lines = [
@@ -181,6 +194,7 @@ def handover(result, invoke=gh):
         if (
             job["conclusion"] != "success"
             or job["head_sha"] != sha
+            or type(job["run_id"]) is not int
             or job["run_id"] != run_id
             or type(job["id"]) is not int
             or job["id"] <= 0
