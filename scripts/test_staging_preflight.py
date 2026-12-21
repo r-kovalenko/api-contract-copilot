@@ -158,7 +158,7 @@ def build_jobs():
     ]
 
 
-def render(jobs, count=1, containers=None, security=None, builds=None):
+def render(jobs, count=1, containers=None, security=None, builds=None, final_run=None):
     if builds is None:
         builds = build_jobs()
     jobs = jobs + builds
@@ -176,6 +176,8 @@ def render(jobs, count=1, containers=None, security=None, builds=None):
     count += len(security)
 
     def invoke(*args):
+        if args[-1].endswith("/actions/runs/12"):
+            return fake(run_changes=final_run)(*args)
         if "/contents/" in args[-1]:
             assert (
                 args[-1] == f"repos/{REPO}/contents/.github/workflows/ci.yml?ref={SHA}"
@@ -301,3 +303,17 @@ def test_skipped_terraform_tests_cannot_supply_evidence(regression):
     jobs[1]["steps"][0]["conclusion"] = "skipped"
     with pytest.raises(ValueError):
         render([regression], builds=jobs)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"run_attempt": 3},
+        {"status": "queued"},
+        {"conclusion": "failure"},
+        {"head_sha": "d" * 40},
+    ],
+)
+def test_recheck_after_handover_collection(regression, change):
+    with pytest.raises(ValueError):
+        render([regression], final_run=change)
