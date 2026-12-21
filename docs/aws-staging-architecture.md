@@ -300,3 +300,7 @@ and alarms for no healthy targets, task restarts, API 5xx and RDS storage/CPU pr
 ### Failed restore rehearsal
 
 Before timing a clean restore, the local rehearsal creates a conflicting workflow table on the disposable target. It requires the expected conflict, checks that project and session tables were rolled back and verifies the original marker row. Only then does it remove the fixture and retry the same archive. This checks PostgreSQL transaction behavior locally. A staging snapshot recovery exercise is still required.
+
+### Migration review during rollback
+
+The rollback preflight reports `migration_changes` for the comparison between the target and current release. `changed` flags Alembic paths including removed files and the original paths of renames. `unknown` calls for a manual diff when file evidence is missing, incomplete or reaches the conservative 300-file threshold without a match. `none_observed` means only that the returned paths showed no Alembic changes. Always inspect the deployed revision and test the older image against that schema before switching traffic. The check never runs a downgrade.
