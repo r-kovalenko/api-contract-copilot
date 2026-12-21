@@ -112,3 +112,24 @@ it('posts the displayed digest/revision and blocks stale approval until explicit
   await waitFor(() => expect(screen.getByRole('button', { name: 'Create approved internal task' })).toBeTruthy());
   expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);
 });
+
+it('rejects by keyboard only after the workflow refresh finishes', async () => {
+  const user = userEvent.setup();
+  const decide = vi.fn(async () => {});
+  const execute = vi.fn();
+  const card = (disabled: boolean) => (
+    <ApprovalCard approval={approval} disabled={disabled} taskId={null} onDecision={decide} onExecute={execute} />
+  );
+  const view = render(card(true));
+  const reject = screen.getByRole('button', { name: 'Reject proposal' });
+  reject.focus();
+  await user.keyboard('{Enter}');
+  expect(decide).not.toHaveBeenCalled();
+  view.rerender(card(false));
+  reject.focus();
+  expect(document.activeElement).toBe(reject);
+  await user.keyboard('{Enter}');
+  expect(decide).toHaveBeenCalledTimes(1);
+  expect(decide).toHaveBeenCalledWith('reject');
+  expect(execute).not.toHaveBeenCalled();
+});

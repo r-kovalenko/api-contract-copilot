@@ -15,6 +15,19 @@ def docker(*args):
     ).stdout.strip()
 
 
+def resolve_tag(command, name, tag):
+    command("pull", tag)
+    refs = json.loads(
+        command("image", "inspect", "--format", "{{json .RepoDigests}}", tag)
+    )
+    if not isinstance(refs, list):
+        raise TypeError("Missing registry digests")
+    matches = [ref for ref in refs if re.fullmatch(re.escape(name) + "@" + DIGEST, ref)]
+    if len(matches) != 1:
+        raise ValueError("Expected one matching registry digest")
+    return matches[0]
+
+
 def verify(env, command=docker):
     if env["GITHUB_EVENT_NAME"] != "push" or env["GITHUB_REF"] != "refs/heads/main":
         raise ValueError("Expected a main push")
@@ -35,19 +48,15 @@ def verify(env, command=docker):
     tested = env["TESTED_IMAGE_ID"]
     if not re.fullmatch(DIGEST, tested):
         raise ValueError("Missing smoke image identity")
-    command("pull", tag)
-    refs = json.loads(
-        command("image", "inspect", "--format", "{{json .RepoDigests}}", tag)
-    )
-    if not isinstance(refs, list):
-        raise TypeError("Missing registry digests")
-    matches = [ref for ref in refs if re.fullmatch(re.escape(name) + "@" + DIGEST, ref)]
-    if len(matches) != 1:
-        raise ValueError("Expected one matching registry digest")
-    reference = matches[0]
+    for key in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"):
+        if not re.fullmatch(r"[1-9][0-9]{0,19}", env.get(key, "")):
+            raise ValueError("Invalid publication run identity")
+    reference = resolve_tag(command, name, tag)
     command("pull", reference)
     if command("image", "inspect", "--format", "{{.Id}}", reference) != tested:
         raise ValueError("Published image differs from the smoke-tested image")
+    if resolve_tag(command, name, tag) != reference:
+        raise ValueError("Publication tag moved during verification")
     return {
         "schema_version": 1,
         "commit": sha,

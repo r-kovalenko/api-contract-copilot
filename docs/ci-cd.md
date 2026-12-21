@@ -130,3 +130,5 @@ pip-compile --allow-unsafe --strip-extras --generate-hashes --output-file=securi
 ```
 
 GitHub environment secrets are prepared as described in [credential handling](secrets.md). Ordinary CI has no application credentials. The manual configuration check verifies presence only, after environment approval; it does not deploy or make paid API calls.
+
+Publication requires positive decimal run and attempt IDs. After checking the immutable image against the smoke test, CI pulls the commit tag again. A changed or ambiguous digest stops evidence generation. This is a point-in-time check. Deploy by the recorded digest.
