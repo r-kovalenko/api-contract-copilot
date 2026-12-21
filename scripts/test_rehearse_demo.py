@@ -155,3 +155,15 @@ def test_isolated_rehearsal_cleans_up(tmp_path, monkeypatch, failure):
 def test_rejects_unexpected_database_binding(mapping):
     with pytest.raises(ValueError):
         demo.loopback_port(mapping)
+
+
+def test_runtime_diagnostics(monkeypatch):
+    import platform
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(demo, "sys", SimpleNamespace(version_info=(3, 11)))
+    monkeypatch.setattr(platform, "machine", lambda: "unknown")
+    monkeypatch.setattr(demo.shutil, "which", lambda tool: None)
+    problems = demo.prerequisites()
+    assert any("Python 3.12" in problem for problem in problems)
+    assert any("Unsupported oasdiff platform" in problem for problem in problems)
