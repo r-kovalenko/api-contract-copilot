@@ -35,9 +35,26 @@ jobs:
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           python scripts/staging_preflight.py "$SOURCE_RUN" "$SOURCE_SHA" --handover > "$RUNNER_TEMP/handover.md"
           test -s "$RUNNER_TEMP/handover.md"
+      - name: Record handover checksum
+        shell: python
+        run: |
+          import hashlib
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["RUNNER_TEMP"])
+          data = (root / "handover.md").read_bytes()
+          if not data:
+              raise SystemExit("Empty handover")
+          digest = hashlib.sha256(data).hexdigest()
+          (root / "handover.sha256").write_text(f"{digest}  handover.md\n", encoding="ascii")
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write(f"Draft handover SHA-256: `{digest}`\n")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-review-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/handover.md
+          path: |
+            ${{ runner.temp }}/handover.md
+            ${{ runner.temp }}/handover.sha256
           if-no-files-found: error
           retention-days: 7
