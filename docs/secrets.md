@@ -74,3 +74,5 @@ Copy `.env.example` to `.env`, set a unique local `POSTGRES_PASSWORD`, and keep 
 If a credential leaks, revoke/rotate it at the provider, update GitHub and the runtime secret store, and review usage. Removing the current file or masking logs does not revoke the credential or erase Git history. GitHub push protection and Gitleaks reduce accidental exposure; neither replaces rotation.
 
 References: [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [OWASP Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
+
+The manual environment check runs only from main in r-kovalenko/api-contract-copilot. Forks and other refs skip validation. A skipped job provides no deployment evidence.
