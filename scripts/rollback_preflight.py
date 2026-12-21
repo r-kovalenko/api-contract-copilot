@@ -7,6 +7,26 @@ import subprocess
 from staging_preflight import REPO, gh, preflight
 
 
+def migration_signal(files):
+    """Report only a bounded signal, never remote filenames or patches."""
+    if not isinstance(files, list) or not files:
+        return "unknown"
+    incomplete = len(files) >= 300
+    for entry in files:
+        if not isinstance(entry, dict):
+            incomplete = True
+            continue
+        paths = [entry.get("filename")]
+        if entry.get("status") == "renamed" or "previous_filename" in entry:
+            paths.append(entry.get("previous_filename"))
+        for path in paths:
+            if not isinstance(path, str) or not path:
+                incomplete = True
+            elif path.startswith("backend/alembic/") or path == "backend/alembic.ini":
+                return "changed"
+    return "unknown" if incomplete else "none_observed"
+
+
 def review(current_run, current_sha, target_run, target_sha, invoke=gh):
     if current_run == target_run or current_sha == target_sha:
         raise ValueError("Select two distinct publications")
@@ -37,6 +57,7 @@ def review(current_run, current_sha, target_run, target_sha, invoke=gh):
         "current": current,
         "rollback_candidate": target,
         "changed_components": changed,
+        "migration_changes": migration_signal(comparison.get("files")),
         "requires_operator_review": True,
     }
 
