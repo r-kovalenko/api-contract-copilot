@@ -201,3 +201,5 @@ complete sentence mapping `full_name` to `display_name`. A field name alone or
 an unrelated sentence from the same source fails. This checks one curated answer
 and does not establish general semantic accuracy.
 The live report omits prompts, replies, keys and exception messages.
+
+The full CI pytest run loads `-p evaluation.regression` and adds approval safety and trace coverage to the job summary. Counts represent seven approval scenarios and six trace scenarios, not production traffic or code coverage. Each requires successful setup, execution and teardown. Missing, skipped or failed cases block CI. Update the explicit scenario list when renaming tests.
