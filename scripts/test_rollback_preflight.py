@@ -77,3 +77,29 @@ def test_verification_failure_stops_before_comparison(monkeypatch):
         rollback.review(
             2, CURRENT, 1, TARGET, lambda *args: pytest.fail("unexpected lookup")
         )
+
+
+@pytest.mark.parametrize(
+    ("files", "signal"),
+    [
+        (None, "unknown"),
+        ([], "unknown"),
+        ([{"filename": "frontend/x"}] * 300, "unknown"),
+        ([{"filename": "frontend/x", "status": "renamed"}], "unknown"),
+        ([{"filename": "backend/alembic.ini"}], "changed"),
+        (
+            [{"filename": "backend/alembic/versions/private.py", "status": "removed"}],
+            "changed",
+        ),
+        (
+            [{"filename": "other", "previous_filename": "backend/alembic/private.py"}],
+            "changed",
+        ),
+        ([{"filename": "backend/alembic_notes.md"}], "none_observed"),
+    ],
+)
+def test_migration_signal_never_authorizes_rollback(publications, files, signal):
+    result = rollback.review(2, CURRENT, 1, TARGET, compare(files=files))
+    assert result["migration_changes"] == signal
+    assert result["requires_operator_review"] is True
+    assert "private" not in json.dumps(result)

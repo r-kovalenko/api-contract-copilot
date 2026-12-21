@@ -159,11 +159,25 @@ test('upload JSON and YAML, reject duplicates, reload and choose project-scoped 
   await expect(approvalCard.getByRole('button', { name: 'Create approved internal task' })).toHaveCount(0);
   await test.step('Reject the same plan in a separate session and reopen both decisions', async () => {
     const sessions = page.getByLabel('Recent project sessions');
-    await page.getByRole('button', { name: 'Start review session' }).click();
-    await page.getByRole('button', { name: 'Prepare task proposal' }).click();
-    const rejectedId = await sessions.inputValue();
+    const [created] = await Promise.all([
+      page.waitForResponse(response =>
+        response.url().endsWith(`${projectPath}/sessions`) && response.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Start review session' }).click(),
+    ]);
+    expect(created.ok()).toBeTruthy();
+    const { id: rejectedId, project_id: owner } = await created.json();
+    expect(owner).toBe(reportProject.id);
+    expect(rejectedId).toMatch(/^[a-f0-9-]{36}$/);
     expect(rejectedId).not.toBe(sessionId);
+    await expect(sessions).toHaveValue(rejectedId);
     const rejectedPath = `${projectPath}/sessions/${rejectedId}`;
+    const [proposal] = await Promise.all([
+      page.waitForResponse(response =>
+        response.url().endsWith(`${rejectedPath}/approval`) && response.request().method() === 'POST'),
+      page.getByRole('button', { name: 'Prepare task proposal' }).click(),
+    ]);
+    expect(proposal.ok()).toBeTruthy();
+    expect(proposal.request().postDataJSON().plan_id).toBe(plan.id);
     await expect(approvalCard.getByText('pending', { exact: true })).toBeVisible();
     await approvalCard.getByText('Exact proposal identity').click();
     await expect(approvalCard.getByText(plan.id, { exact: true })).toBeVisible();
@@ -173,7 +187,8 @@ test('upload JSON and YAML, reject duplicates, reload and choose project-scoped 
       page.waitForResponse(response =>
         response.url().endsWith(`${rejectedPath}/approval/decision`) && response.request().method() === 'POST',
       { timeout: 10_000 }),
-      reject.press('Enter'),
+      // A live workflow refresh can temporarily disable the button after the assertion.
+      reject.click(),
     ]);
     expect(decision.ok()).toBeTruthy();
     expect(decision.request().postDataJSON().decision).toBe('reject');

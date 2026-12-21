@@ -149,8 +149,10 @@ async def gather_demo_evidence(clients, version, candidate_sha256, query, consum
             },
         )
         if file.status != "ok":
+            result.code = None
             result.evidence_gaps.append(f"mcp_consumer_file_{file.code}")
         elif file.data.file_sha256 != hit.file_sha256:
+            result.code = None
             result.evidence_gaps.append("mcp_consumer_file_changed")
         elif not file.data.lines or not file.data.lines[0].text.startswith(
             hit.snippet, hit.snippet_start_column - 1
