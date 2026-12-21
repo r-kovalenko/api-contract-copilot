@@ -70,6 +70,8 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ steps.review.outputs.aws-secret-access-key }}
           AWS_SESSION_TOKEN: ${{ steps.review.outputs.aws-session-token }}
         run: |
+          # Never let the CLI fall back to ambient credentials.
+          [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" && -n "$AWS_SESSION_TOKEN" ]] || exit 2
           status=0
           python backend/check_release_scans.py "$REGISTRY" --region "$AWS_REGION" --max-age-hours "$MAX_AGE" \
             < "$RUNNER_TEMP/candidate.json" > "$RUNNER_TEMP/scan-review.json" || status=$?
