@@ -26,7 +26,7 @@ ENV = {
 def test_verified_record(component):
     tag = TAG.replace("backend", component)
     ref = REF.replace("backend", component)
-    command = Mock(side_effect=["", json.dumps([ref]), "", ID])
+    command = Mock(side_effect=["", json.dumps([ref]), "", ID, "", json.dumps([ref])])
     env = dict(ENV, IMAGE=tag, CONTEXT=component, REGISTRY_TOKEN="synthetic")
     assert verify(env, command) == {
         "schema_version": 1,
@@ -42,6 +42,8 @@ def test_verified_record(component):
         call("image", "inspect", "--format", "{{json .RepoDigests}}", tag),
         call("pull", ref),
         call("image", "inspect", "--format", "{{.Id}}", ref),
+        call("pull", tag),
+        call("image", "inspect", "--format", "{{json .RepoDigests}}", tag),
     ]
 
 
@@ -52,6 +54,10 @@ def test_verified_record(component):
         {"GITHUB_REF": "refs/heads/test"},
         {"GITHUB_SHA": "short"},
         {"CONTEXT": "other"},
+        {"GITHUB_RUN_ID": "0"},
+        {"GITHUB_RUN_ID": " 123"},
+        {"GITHUB_RUN_ATTEMPT": "-1"},
+        {"GITHUB_RUN_ATTEMPT": "01"},
         {"IMAGE": NAME + ":latest"},
         {"TESTED_IMAGE_ID": ""},
     ],
@@ -75,4 +81,11 @@ def test_requires_one_exact_digest(refs):
 def test_tag_replacement_fails():
     command = Mock(side_effect=["", json.dumps([REF]), "", "sha256:" + "d" * 64])
     with pytest.raises(ValueError, match="differs"):
+        verify(ENV, command)
+
+
+def test_tag_moves_after_immutable_image_check():
+    moved = NAME + "@sha256:" + "d" * 64
+    command = Mock(side_effect=["", json.dumps([REF]), "", ID, "", json.dumps([moved])])
+    with pytest.raises(ValueError, match="tag moved"):
         verify(ENV, command)
