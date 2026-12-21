@@ -171,3 +171,5 @@ React fallback, cached success during an outage or rewritten error fails CI.
 CI runs backend regressions and the staging proxy smoke test in addition to the
 existing Compose-mode container checks. Passing tests do not establish live RDS,
 ALB authentication, certificate issuance, or security-group behavior.
+
+The proxy smoke test requires one copy of each configured browser security header on the homepage, API reads and writes, health checks, and event streams. It also checks rejected writes (403), oversized bodies (413), and unavailable storage (503). Review header policy changes alongside the smoke test before deployment.
