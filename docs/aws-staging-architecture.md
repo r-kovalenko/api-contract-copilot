@@ -304,3 +304,5 @@ Before timing a clean restore, the local rehearsal creates a conflicting workflo
 ### Migration review during rollback
 
 The rollback preflight reports `migration_changes` for the comparison between the target and current release. `changed` flags Alembic paths including removed files and the original paths of renames. `unknown` calls for a manual diff when file evidence is missing, incomplete or reaches the conservative 300-file threshold without a match. `none_observed` means only that the returned paths showed no Alembic changes. Always inspect the deployed revision and test the older image against that schema before switching traffic. The check never runs a downgrade.
+
+Rollback review reports `commits_to_roll_back` from the GitHub comparison. It requires a positive ahead count, zero behind and an exact ancestor match. Duplicate JSON fields and contradictory counts stop review. The count measures Git history, not database migrations.
