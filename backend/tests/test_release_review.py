@@ -41,3 +41,29 @@ def test_handover_checksum(tmp_path, data):
     digest = hashlib.sha256(data).hexdigest()
     assert record.read_text(encoding="ascii") == f"{digest}  handover.md\n"
     assert summary.read_text(encoding="utf8") == f"Draft handover SHA-256: `{digest}`\n"
+
+
+@pytest.mark.parametrize(
+    "fault", [None, "edited", "summary", "filename", "missing", "oversized", "empty"]
+)
+def test_verify_download(tmp_path, fault):
+    script = Path(__file__).resolve().parents[2] / "scripts/verify_handover.py"
+    draft = {"empty": b"", "oversized": b"x" * (1024 * 1024 + 1)}.get(fault, b"private draft")
+    digest = hashlib.sha256(draft).hexdigest()
+    name = "../outside" if fault == "filename" else "handover.md"
+    if fault != "missing":
+        (tmp_path / "handover.sha256").write_bytes(f"{digest}  {name}\n".encode())
+    (tmp_path / "handover.md").write_bytes(b"private edit" if fault == "edited" else draft)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            str(script),
+            str(tmp_path),
+            "0" * 64 if fault == "summary" else digest,
+        ],
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == (2 if fault else 0)
+    assert b"private" not in result.stdout + result.stderr
