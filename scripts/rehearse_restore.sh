@@ -194,3 +194,36 @@ state=$(docker exec "$source_id" psql -XAt -U postgres -d restore_test \
   -c 'SELECT revision, status FROM workflow_states')
 [[ "$state" == '4|completed' ]]
 echo "Configuration rollback verified. Source workflow remains completed at revision 4."
+
+# A reachable database can still be incompatible. Never rewind either dataset.
+docker exec "$source_id" createdb -U postgres schema_test
+migrate_schema() {
+  backend "$source_id" env POSTGRES_DB=schema_test python - "$1" <<'PY'
+import sys
+from alembic import command
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from app.db.session import get_engine
+
+config = Config("alembic.ini")
+head = ScriptDirectory.from_config(config).get_revision("head")
+revision = head.down_revision if sys.argv[1] == "previous" else head.revision
+if not isinstance(revision, str):
+    raise SystemExit("Expected a single migration revision")
+engine = get_engine()
+if engine.url.database != "schema_test":
+    raise SystemExit("Unexpected schema drill database")
+command.upgrade(config, revision)
+with engine.connect() as connection:
+    if MigrationContext.configure(connection).get_current_heads() != (revision,):
+        raise SystemExit("Schema drill migration did not reach the requested revision")
+PY
+}
+migrate_schema previous
+docker exec "$source_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d schema_test \
+  -c "INSERT INTO projects (id, name) VALUES ('11111111-1111-4111-8111-111111111111', 'Recovery demo')"
+check_rollout schema_test 503
+migrate_schema head
+check_rollout schema_test 200
+echo "Previous schema rejected. Forward migration restored readiness and project access."
