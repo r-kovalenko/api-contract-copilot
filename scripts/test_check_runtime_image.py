@@ -65,3 +65,32 @@ def test_secret_prevents_run_and_is_not_echoed(key):
         check("local", command)
     assert command.call_count == 1
     assert "synthetic-private" not in str(error.value)
+
+
+@pytest.mark.parametrize("field", ["Cmd", "Entrypoint"])
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["env", "DATABASE_URL=private"],
+        ["sh", "-c", "export VITE_OPENAI_API_KEY=private; exec app"],
+        ["app", "--aws-secret-access-key=private"],
+        "private",
+    ],
+)
+def test_startup_metadata_rejected_before_run(field, args):
+    config = {"Env": ["PATH=/bin"], "User": "app", field: args}
+    command = Mock(return_value=json.dumps(config))
+    with pytest.raises(ValueError) as error:
+        check("local", command)
+    assert "private" not in str(error.value)
+    assert command.call_count == 1
+
+
+def test_normal_startup_arguments():
+    config = {
+        "Env": [],
+        "User": "app",
+        "Cmd": ["app", "--port=8000"],
+        "Entrypoint": None,
+    }
+    check("local", Mock(side_effect=[json.dumps(config), "101"]))
