@@ -304,3 +304,21 @@ Before timing a clean restore, the local rehearsal creates a conflicting workflo
 ### Migration review during rollback
 
 The rollback preflight reports `migration_changes` for the comparison between the target and current release. `changed` flags Alembic paths including removed files and the original paths of renames. `unknown` calls for a manual diff when file evidence is missing, incomplete or reaches the conservative 300-file threshold without a match. `none_observed` means only that the returned paths showed no Alembic changes. Always inspect the deployed revision and test the older image against that schema before switching traffic. The check never runs a downgrade.
+
+### Compare estimates before choosing a host
+
+Run this offline example from the repository root. The numbers are synthetic.
+Replace them with reviewed figures for the same region and month.
+
+```sh
+python scripts/staging_budget.py --ceiling 100 --option public-ecs 50 0.06 730 10 --option short-sessions 30 0.08 40 5
+```
+
+Each option takes a name (`public-ecs`, `private-ecs`, `short-sessions` or
+`ec2`), fixed monthly USD, combined active hourly USD, active hours and
+additional monthly USD. Include retained storage and other idle charges in
+fixed costs even at zero hours. Include usage allowances, taxes and overlap in
+extras without double counting. Use up to eight decimals for hourly rates and
+two for other inputs. Totals round up to cents. The example produces $103.80
+and $38.20. Record the estimate date, region, quote link and the resulting
+table for owner review. The tool has no AWS access and enforces no spending cap.
