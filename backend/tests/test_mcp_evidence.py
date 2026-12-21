@@ -102,6 +102,24 @@ def test_independent_failures_and_provenance(failure):
     assert (summary.status == "partial") == bool(failure)
 
 
+@pytest.mark.parametrize("fault", ["changed", "timeout"])
+def test_failed_file_verification_discards_search_but_keeps_provider(fault):
+    class Consumer(Peer):
+        async def call(self, endpoint, operation, arguments):
+            if operation == "get_file" and fault == "timeout":
+                return DemoResult("unavailable", code="timeout")
+            return await super().call(endpoint, operation, arguments)
+
+    peer = Consumer(changed=fault == "changed")
+    result = asyncio.run(gather_demo_evidence(peer, "v2", fingerprint({}), "customer"))
+    assert result.code is None
+    assert result.evidence_gaps == [f"mcp_consumer_file_{fault}"]
+    assert [item.endpoint for item in result.sources] == ["provider", "provider"]
+    summary = summarize_evidence([DemoEvidenceResult(result=result)])
+    assert summary.status == "partial"
+    assert set(summary.source_ids) == {item.id for item in result.sources}
+
+
 def test_wrong_candidate_and_changed_file_are_not_sources():
     result = asyncio.run(gather_demo_evidence(Peer(changed=True), "v2", "0" * 64, "customer"))
     assert result.sources == []
