@@ -3,7 +3,7 @@ import { choice, id, integer, list, object, states, text } from './workflowApi';
 export const kinds = ['message', 'plan', 'source', 'tool', 'report', 'approval', 'workflow', 'task', 'error'] as const;
 export type Activity = {
   kind: typeof kinds[number]; sequence: number; label: string; resourceId: string;
-  status?: string; revision?: number; consumed?: boolean;
+  status?: string; revision?: number; consumed?: boolean; traceId?: string;
 };
 export function alreadyDisplayed(event: Activity, session: string, saved: {
   messages: { id: string }[];
@@ -42,7 +42,10 @@ export function parseEvent(raw: string, kind: string, cursor: string, project: s
     case 'report': label = 'Impact report saved'; break;
     case 'task': label = 'Internal migration task saved'; break;
   }
-  const event = { kind: type, sequence, label, resourceId };
+  const event: Activity = { kind: type, sequence, label, resourceId };
+  if (typeof row.trace_id === 'string' && /^(?!0{32}$)[0-9a-f]{32}$/.test(row.trace_id)) {
+    event.traceId = row.trace_id;
+  }
   if (type === 'workflow') return { ...event, status: text(data.status), revision: integer(data.revision) };
   if (type === 'approval') return { ...event, status: text(data.status), consumed: data.consumed === true };
   return event;

@@ -14,9 +14,13 @@ from jsonschema import validate
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.shared.memory import create_client_server_memory_streams
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from sqlalchemy.exc import OperationalError
 
 from app import mcp_server as mcp
+from app import telemetry
 
 
 @asynccontextmanager
@@ -245,7 +249,31 @@ def test_stdio_process_handshake_and_allowlist():
     asyncio.run(scenario())
 
 
-def test_concurrent_calls_are_rejected_without_queueing(monkeypatch):
+@pytest.fixture
+def server_spans(monkeypatch):
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider(resource=telemetry.provider.resource, shutdown_on_exit=False)
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(telemetry, "tracer", provider.get_tracer("test"))
+    yield exporter
+    provider.shutdown()
+
+
+def test_only_server_operations_reach_traces(server_spans):
+    async def scenario():
+        async with connected(mcp.create_server(uuid4(), object())) as client:
+            for name in [*mcp.TOOLS, "private-tool", "search_code"]:
+                result = await client.call_tool(name, {"query": "private-argument"})
+                assert result.is_error
+
+    asyncio.run(scenario())
+    spans = server_spans.get_finished_spans()
+    assert [s.attributes.get("operation") for s in spans] == [*mcp.TOOLS, None, None]
+    assert all(s.name == "mcp.server" and s.attributes["outcome"] == "unavailable" for s in spans)
+    assert "private" not in "".join(s.to_json() for s in spans)
+
+
+def test_concurrent_calls_are_rejected_without_queueing(monkeypatch, server_spans):
     started = threading.Event()
     release = threading.Event()
 
@@ -271,6 +299,9 @@ def test_concurrent_calls_are_rejected_without_queueing(monkeypatch):
             assert third.structured_content == {"error": {"code": "not_found"}}
 
     asyncio.run(scenario())
+    spans = server_spans.get_finished_spans()
+    assert len(spans) == 3
+    assert all(s.attributes["operation"] == "list_contract_versions" for s in spans)
 
 
 def test_new_tools_validate_before_accessing_storage():

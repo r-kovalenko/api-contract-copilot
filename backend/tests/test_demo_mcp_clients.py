@@ -10,6 +10,18 @@ from mcp import types
 from app.demo_mcp_clients import DemoClients, DemoEndpoint, load_endpoints, validate_result
 from app.demo_mcp_schemas import OPERATIONS
 
+
+def test_smoke_rejects_duplicate_endpoint_before_launch(monkeypatch, capsys):
+    from app.demo_mcp_smoke import run
+
+    raw = '{"consumer":{"python":"private-path"},"consumer":{}}'
+    monkeypatch.setenv("DEMO_MCP_ENDPOINTS", raw)
+    with pytest.raises(ValueError, match="^Invalid MCP configuration$"):
+        load_endpoints(raw)
+    assert asyncio.run(run()) == 1
+    assert capsys.readouterr().out.strip() == "Invalid DEMO_MCP_ENDPOINTS configuration"
+
+
 # A synthetic JSON-RPC peer, deliberately independent of the client SDK.
 PEER = """
 import json, os, sys, time

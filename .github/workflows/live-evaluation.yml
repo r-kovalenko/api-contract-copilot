@@ -11,7 +11,9 @@ permissions:
 concurrency: live-evaluation
 jobs:
   evaluate:
-    if: github.ref == 'refs/heads/main' && inputs.confirm == 'RUN' && github.run_attempt == 1
+    if: >-
+      github.repository == 'r-kovalenko/api-contract-copilot' &&
+      github.ref == 'refs/heads/main' && inputs.confirm == 'RUN' && github.run_attempt == 1
     environment: live-evaluation
     runs-on: ubuntu-latest
     timeout-minutes: 10

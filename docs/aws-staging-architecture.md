@@ -152,6 +152,23 @@ database until verification and a documented retention decision. Record actual
 recovery times and the latest restorable time. Terraform state versions do not
 back up database contents. [RDS recovery](https://docs.aws.amazon.com/AmazonRDS/latest/gettingstartedguide/managing-backup-restore.html)
 
+### Check a proposed image rollback
+
+With authenticated GitHub CLI read access, run from the repository root using
+two successful main CI run IDs and full lowercase commit SHAs.
+
+```sh
+python scripts/rollback_preflight.py CURRENT_RUN CURRENT_SHA TARGET_RUN TARGET_SHA
+```
+
+This read-only command verifies both publication pairs and checks GitHub commit
+ancestry. It rejects missing evidence, reversed or divergent history and identical
+image pairs. A single component may change. Keep the complete pair together.
+The output identifies GHCR candidates only. Match them to the deployed task and
+previous healthy ECR digests, verify availability and current scan results, and
+confirm schema compatibility before operator approval. No deployment or database
+operation runs.
+
 ### Local restore rehearsal
 
 The backend container job runs this drill before publishing its image. To repeat
