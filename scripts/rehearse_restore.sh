@@ -57,9 +57,34 @@ SQL
 docker exec "$source_id" pg_dump -U postgres -Fc -f /tmp/demo.dump restore_test
 docker exec "$source_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d restore_test \
   -c "UPDATE workflow_states SET revision=4, status='completed'"
+restore_archive() {
+  docker exec "$source_id" cat /tmp/demo.dump |
+    docker exec -i "$target_id" pg_restore -U postgres --exit-on-error --single-transaction -d restore_test
+}
+target_sql() {
+  docker exec "$target_id" psql -XAt -v ON_ERROR_STOP=1 -U postgres -d restore_test -c "$1"
+}
+
+# Force a late table conflict on the disposable target before timing the clean restore.
+target_sql 'CREATE TABLE public.workflow_states (marker integer);
+            INSERT INTO public.workflow_states VALUES (42)'
+if failure=$(restore_archive 2>&1); then
+  echo "Restore unexpectedly replaced an existing table" >&2
+  exit 1
+fi
+if [[ $failure != *'relation "workflow_states" already exists'* ]]; then
+  echo "Restore failed before the expected table conflict" >&2
+  exit 1
+fi
+state=$(target_sql "SELECT to_regclass('public.projects') IS NULL,
+                          to_regclass('public.sessions') IS NULL,
+                          array_agg(marker) FROM public.workflow_states")
+[[ $state == 't|t|{42}' ]] || { echo "Failed restore left partial changes" >&2; exit 1; }
+target_sql 'DROP TABLE public.workflow_states'
+echo "Conflicting restore rolled back and preserved the original marker."
+
 SECONDS=0
-docker exec "$source_id" cat /tmp/demo.dump |
-  docker exec -i "$target_id" pg_restore -U postgres --exit-on-error --single-transaction -d restore_test
+restore_archive
 
 # Do not migrate the destination. It must be ready as restored.
 backend "$target_id" python - <<'PY'
