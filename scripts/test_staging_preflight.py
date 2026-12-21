@@ -71,6 +71,7 @@ def test_exact_pair_only():
         {"status": "in_progress"},
         {"head_repository": {"full_name": "other/repo"}},
         {"run_attempt": True},
+        {"id": 12.0},
     ],
 )
 def test_wrong_run(changes):
@@ -243,3 +244,29 @@ def test_requires_both_container_rehearsals(regression):
     frontend["steps"][-1]["conclusion"] = "skipped"
     with pytest.raises(ValueError):
         render([regression], containers=[backend, frontend])
+
+
+@pytest.mark.parametrize("source", ["run", "backend", "frontend"])
+def test_duplicate_identity_rejected_even_when_last_value_matches(source):
+    normal = fake()
+
+    def duplicate(*args):
+        response = normal(*args)
+        if args[0] == "api":
+            if source == "run":
+                return '{"conclusion":"failure",' + response[1:]
+            return response
+        if args[6] == f"publication-{source}-2":
+            path = Path(args[-1]) / "publication.json"
+            original = path.read_text(encoding="utf8")
+            path.write_text('{"image":"private",' + original[1:], encoding="utf8")
+
+    with pytest.raises(ValueError, match="^Duplicate evidence field$"):
+        preflight(12, SHA, duplicate)
+
+
+def test_duplicate_nested_job_field_stops_handover():
+    result = preflight(12, SHA, fake())
+    jobs = '{"total_count":1,"jobs":[{"id":2,"id":3}]}'
+    with pytest.raises(ValueError, match="^Duplicate evidence field$"):
+        handover(result, lambda *args: jobs)
