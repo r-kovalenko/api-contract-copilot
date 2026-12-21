@@ -173,7 +173,8 @@ test('upload JSON and YAML, reject duplicates, reload and choose project-scoped 
       page.waitForResponse(response =>
         response.url().endsWith(`${rejectedPath}/approval/decision`) && response.request().method() === 'POST',
       { timeout: 10_000 }),
-      reject.press('Enter'),
+      // A live workflow refresh can temporarily disable the button after the assertion.
+      reject.click(),
     ]);
     expect(decision.ok()).toBeTruthy();
     expect(decision.request().postDataJSON().decision).toBe('reject');
