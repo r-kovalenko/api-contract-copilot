@@ -55,3 +55,5 @@ potentially sensitive conversation data in browser storage.
 Use synthetic data in this local preview. No GitHub issue is created by the internal task
 button. See [approvals](approvals.md), [task execution](migration-tasks.md), and
 [event transport](events.md) for backend behavior and recovery semantics.
+
+The browser walkthrough checks the new review session against the creation response before preparing a rejection. Both proposal and decision requests must belong to that second session, and the proposal must reference the original plan.

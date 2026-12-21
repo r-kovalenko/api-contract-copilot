@@ -17,7 +17,7 @@ python scripts/rehearse_demo.py --check
 python scripts/rehearse_demo.py
 ```
 
-The optional `--check` verifies Git, ripgrep and a running Linux Docker daemon
+The optional `--check` checks the Python minimum (3.12), platform support in the pinned oasdiff installer, Git, ripgrep and a running Linux Docker daemon
 without installing packages or launching containers. The rehearsal repeats these
 checks automatically. Clear any DOCKER_HOST override and select a local Unix
 socket or Windows named pipe context. Check Python and network access separately.
