@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import re
+import runpy
 import secrets
 import shutil
 import subprocess
@@ -61,6 +62,14 @@ def loopback_port(mapping: str) -> int:
 
 def prerequisites():
     problems = []
+    if sys.version_info < (3, 12):
+        problems.append("Run the rehearsal with Python 3.12 or newer")
+    # Reuse the installer's platform allowlist without importing the backend stack.
+    pins = runpy.run_path(str(BACKEND / "app" / "oasdiff_pin.py"))
+    try:
+        pins["platform_key"]()
+    except RuntimeError as error:
+        problems.append(str(error))
     for tool in ("git", "rg", "docker"):
         if not shutil.which(tool):
             problems.append(f"Install {tool} and add it to PATH")
@@ -237,14 +246,16 @@ if __name__ == "__main__":
         "--record", type=Path, help="Save successful rehearsal revisions as JSON"
     )
     mode.add_argument(
-        "--check", action="store_true", help="Check tools and Docker only"
+        "--check", action="store_true", help="Check runtime, tools and Docker only"
     )
     args = parser.parse_args()
     problems = prerequisites()
     if problems:
         raise SystemExit("\n".join(problems))
     if args.check:
-        print("Git, ripgrep and local Linux Docker checks passed")
+        print(
+            "Python, oasdiff platform, Git, ripgrep and local Linux Docker checks passed"
+        )
         raise SystemExit(0)
     with tempfile.TemporaryDirectory(prefix="copilot-demo-") as directory:
         root = Path(directory).resolve()
