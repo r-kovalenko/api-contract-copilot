@@ -124,7 +124,7 @@ jobs:
           DEMO_MCP_ENDPOINTS=$(python -c 'import json, os; from pathlib import Path; root=Path(os.environ["GITHUB_WORKSPACE"])/".ci-demos"; print(json.dumps({n:{"python":str(root/n/".venv/bin/python"),"checkout":str(root/n)} for n in ("provider","consumer")}))')
           python -m app.demo_mcp_smoke
           # Run database tests once against the initially empty service database.
-          python -m pytest --cov=app --cov-report=term-missing --cov-report=xml --junitxml=test-results/results.xml
+          python -m pytest -p evaluation.regression --cov=app --cov-report=term-missing --cov-report=xml --junitxml=test-results/results.xml
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
