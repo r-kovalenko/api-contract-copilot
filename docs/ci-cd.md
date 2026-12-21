@@ -69,7 +69,11 @@ The workflow skips other branches and forks. It uses read-only repository
 and Actions access, with no AWS identity or protected environment credentials.
 
 Download `release-review-<review run ID>-<attempt>` within seven days and
-open `handover.md`. A failed check publishes no handover. Check the source
+extract both files. Run `sha256sum -c handover.sha256` from that directory
+or `Get-FileHash .\handover.md -Algorithm SHA256` in PowerShell. Compare the
+digest to the **original review run summary** before using the draft. A
+checksum alongside the file alone cannot authenticate its origin. If the
+values differ, discard the copy and verify the source run. A failed check publishes no handover. Check the source
 run, SHA and artifact retention before retrying. This is a draft for review.
 It does not promote images, approve a deployment or change staging.
 
