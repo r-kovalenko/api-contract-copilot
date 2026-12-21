@@ -306,3 +306,5 @@ after confirming teardown and your retention needs.
 
 References: [GitHub OIDC on AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws),
 [Terraform mocked-provider tests](https://developer.hashicorp.com/terraform/language/tests/mocking).
+
+Staging preflight rejects repeated JSON keys in run metadata, publication records and handover jobs, including nested objects. Run IDs and job counts must be integers. If evidence is ambiguous, inspect the original CI run and regenerate the records before staging review.
