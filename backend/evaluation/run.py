@@ -162,6 +162,14 @@ def run_database(value: str) -> Report:
         engine.dispose()
 
 
+def precision_label(scores: list[RetrievalScore]) -> str:
+    returned = sum(len(score.returned) for score in scores)
+    if not returned:
+        return "n/a"
+    relevant = sum(len(set(score.expected).intersection(score.returned)) for score in scores)
+    return f"{relevant / returned:.1%} ({relevant}/{returned})"
+
+
 def summary(report: Report) -> str:
     passed = sum(case.passed for case in report.contracts)
     missed = sum(case.missed_breaking for case in report.contracts)
@@ -174,12 +182,18 @@ def summary(report: Report) -> str:
         f"Missed breaking changes **{missed}**.",
         f"Single keyword lookup after indexing | {timing}",
         "",
-        "| Split | Mode | Macro recall@5 | Negative cases with results | Gate |",
-        "| --- | --- | ---: | ---: | --- |",
+        "| Split | Mode | Macro recall@5 | Micro precision | Negative cases with results | Gate |",
+        "| --- | --- | ---: | ---: | ---: | --- |",
     ]
     for row in report.summaries:
+        scores = [
+            score
+            for score in report.retrieval
+            if score.split == row.split and score.mode == row.mode
+        ]
         lines.append(
             f"| {row.split} | {row.mode} | {row.macro_recall_at_5:.1%} | "
+            f"{precision_label(scores)} | "
             f"{row.negative_cases_with_results}/{row.negative_cases} | "
             f"{'Pass' if row.passed else 'Fail'} |"
         )
