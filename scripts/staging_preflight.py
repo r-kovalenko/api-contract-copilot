@@ -113,6 +113,13 @@ EVIDENCE = (
 
 JOB_EVIDENCE = {
     "Python tests": EVIDENCE,
+    "Frontend tests and build": (),
+    "AWS validation (foundation)": (
+        "Test security boundaries with mocked AWS (no credentials or resources)",
+    ),
+    "AWS validation (state-bootstrap)": (
+        "Test security boundaries with mocked AWS (no credentials or resources)",
+    ),
     "Security / Secret scan": ("Scan history without exposing matched values",),
     "Security / Python security": ("Audit all locked Python dependencies",),
     "Security / Frontend dependency audit": (
