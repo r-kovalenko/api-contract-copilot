@@ -150,7 +150,19 @@ def security_jobs():
     ]
 
 
-def render(jobs, count=1, containers=None, security=None):
+def build_jobs():
+    return [
+        evidence_job("Frontend tests and build", 101),
+        evidence_job("AWS validation (foundation)", 102),
+        evidence_job("AWS validation (state-bootstrap)", 103),
+    ]
+
+
+def render(jobs, count=1, containers=None, security=None, builds=None):
+    if builds is None:
+        builds = build_jobs()
+    jobs = jobs + builds
+    count += len(builds)
     if containers is None:
         containers = [
             evidence_job("Container (backend)", 88),
@@ -183,6 +195,8 @@ def test_handover_is_a_draft_with_only_verified_evidence(regression):
         assert f"https://github.com/r-kovalenko/api-{demo}-demo/commit/{pin}" in output
     assert "rollback](" in output and "/job/88#step:3:1" in output
     assert "proxy" in output and "/job/89#step:2:1" in output
+    assert "[Frontend tests and build](" in output
+    assert output.count("Test security boundaries with mocked AWS") == 2
     assert output.count(DIGEST) == 2
     assert "owner approval pending" in output and "[x]" not in output
     assert "private-runner" not in output
@@ -270,3 +284,20 @@ def test_duplicate_nested_job_field_stops_handover():
     jobs = '{"total_count":1,"jobs":[{"id":2,"id":3}]}'
     with pytest.raises(ValueError, match="^Duplicate evidence field$"):
         handover(result, lambda *args: jobs)
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_handover_requires_build_and_infrastructure_evidence(regression, index):
+    jobs = build_jobs()
+    with pytest.raises(ValueError):
+        render([regression], builds=jobs[:index] + jobs[index + 1 :])
+    jobs[index]["conclusion"] = "failure"
+    with pytest.raises(ValueError):
+        render([regression], builds=jobs)
+
+
+def test_skipped_terraform_tests_cannot_supply_evidence(regression):
+    jobs = build_jobs()
+    jobs[1]["steps"][0]["conclusion"] = "skipped"
+    with pytest.raises(ValueError):
+        render([regression], builds=jobs)
