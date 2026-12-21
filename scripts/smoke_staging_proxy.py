@@ -65,6 +65,23 @@ def docker(*args, check=True):
     )
 
 
+def check_security_headers(response):
+    expected = {
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Content-Security-Policy": (
+            "default-src 'self'; script-src 'self'; style-src 'self'; "
+            "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        ),
+    }
+    for name, value in expected.items():
+        if response.headers.get_all(name) != [value]:
+            raise AssertionError(
+                f"Missing, duplicate or changed {name} on HTTP {response.status}"
+            )
+
+
 def check_health_routes(port):
     # A load balancer sees the first response, without following redirects.
     for expected in (200, 503, 200):
@@ -76,6 +93,7 @@ def check_health_routes(port):
             try:
                 connection.request("GET", path)
                 response = connection.getresponse()
+                check_security_headers(response)
                 body = (
                     {"status": state, "service": "api-contract-copilot"}
                     if status == 200
@@ -111,6 +129,7 @@ def check_write_routes(port):
                 connection.putheader("Origin", origin)
             connection.endheaders(body)
             response = connection.getresponse()
+            check_security_headers(response)
             if (
                 response.status != status
                 or response.headers.get_content_type() != "application/json"
@@ -163,9 +182,11 @@ def smoke(image):
             try:
                 with client.open(base + "/", timeout=2) as response:
                     assert response.status == 200
+                    check_security_headers(response)
                 # The static homepage can be ready before the upstream process.
                 with client.open(request, timeout=2) as response:
                     assert response.status == 200
+                    check_security_headers(response)
                 break
             except (OSError, urllib.error.URLError):
                 if attempt == 29:
@@ -176,7 +197,7 @@ def smoke(image):
                 "path": "/api/probe",
                 "origin": "https://staging.example.com",
             }
-            assert response.headers["X-Content-Type-Options"] == "nosniff"
+            check_security_headers(response)
         check_health_routes(port)
         check_write_routes(port)
         request = urllib.request.Request(
@@ -187,8 +208,10 @@ def smoke(image):
             raise AssertionError("Oversized request was accepted")
         except urllib.error.HTTPError as error:
             assert error.code == 413
+            check_security_headers(error)
         started = time.monotonic()
         with client.open(base + "/api/stream", timeout=10) as response:
+            check_security_headers(response)
             assert response.readline() == b"data: first\n"
             assert time.monotonic() - started < 4, "SSE first event was buffered"
             assert b"data: last" in response.read()
@@ -198,7 +221,7 @@ def smoke(image):
         assert invalid.returncode != 0
         assert "COPILOT_PROXY_MODE must be" in invalid.stderr
         print(
-            "Staging proxy: upstream, Origin, body limit, SSE and invalid-mode checks passed"
+            "Staging proxy: security headers, upstream, Origin, body limit, SSE and invalid-mode checks passed"
         )
     except Exception:
         for container in (upstream, frontend):
