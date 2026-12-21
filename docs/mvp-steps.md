@@ -165,4 +165,7 @@ emit a safe error event and terminal control frame. See the [SSE guide](events.m
 Open a saved impact report's migration workflow, create/reopen a session, save a note,
 generate a plan and explicitly review/approve or reject its exact task proposal.
 Create the approved internal task and reload its saved receipt. The browser walkthrough
-checks desktop/mobile layout; see the [workflow UI guide](workflow-ui.md).
+checks desktop and mobile layouts. Start a second session for the same analysis
+and reject the proposal. Switch between sessions to verify that only the
+approved session has a task receipt and the rejected proposal stays closed.
+See the [workflow UI guide](workflow-ui.md).
