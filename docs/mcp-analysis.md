@@ -57,7 +57,9 @@ consumer search then the first matching file's next 20 lines. Each call has a
 10-second deadline plus bounded cleanup; there are at most four calls, no hidden
 retry, five code hits, and three additional MCP sources (2,000 characters each).
 The model receives only the existing bounded 500-byte excerpts. Consumer file
-fingerprints must agree with the preceding search. Limited context and truncated
+fingerprints must agree with the preceding search. If the first file read fails
+or the digest changes, the report discards the search batch. Rerun the analysis
+against a stable checkout to refresh the evidence. Limited context and truncated
 excerpts are recorded as gaps. A textual match is only potential impact.
 
 Provider mismatch or failure preserves successful consumer evidence; consumer
