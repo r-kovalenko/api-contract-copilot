@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -7,6 +8,7 @@ from evaluation.regression import EXPECTED, Regression
 
 @pytest.mark.parametrize("fault", ["missing", "skipped", "failed", "teardown", None])
 def test_required_scenarios(tmp_path, monkeypatch, fault):
+    monkeypatch.chdir(tmp_path)
     path = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(path))
     plugin = Regression()
@@ -25,6 +27,11 @@ def test_required_scenarios(tmp_path, monkeypatch, fault):
             )
     session = SimpleNamespace(exitstatus=0)
     plugin.pytest_sessionfinish(session, 0)
+    data = json.loads((tmp_path / "test-results/regression.json").read_text(encoding="utf8"))
+    assert data["scenarios_passed"] is (fault is None)
+    assert data["incomplete"] == ([first] if fault else [])
+    assert data["groups"]["Approval safety"] == {"required": 7, "passed": 6 if fault else 7}
+    assert data["groups"]["Trace coverage"] == {"required": 6, "passed": 6}
     summary = path.read_text(encoding="utf8")
     assert bool(session.exitstatus) == bool(fault)
     assert (first in summary) == bool(fault)

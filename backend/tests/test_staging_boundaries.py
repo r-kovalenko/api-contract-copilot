@@ -257,6 +257,29 @@ def test_socket_and_multiple_hosts_cannot_bypass_tls(monkeypatch, ca_file, host)
         session.create_database_engine(URL.create("postgresql+psycopg", host=host, database="app"))
 
 
+@pytest.mark.parametrize(
+    "host",
+    [
+        "db..example",
+        "db.-test",
+        "db-.example",
+        "a" * 64 + ".test",
+        ".".join(["b" * 63] * 4),
+        "db:0",
+        "db:65536",
+    ],
+)
+def test_invalid_database_endpoint_rejected_offline_and_at_runtime(monkeypatch, ca_file, host):
+    from check_environment import valid_database_url
+
+    value = f"postgresql+psycopg://user:synthetic@{host}/app"
+    assert not valid_database_url(value)
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("COPILOT_DB_CA_FILE", str(ca_file))
+    with pytest.raises(ValueError, match="verified database TLS"):
+        session.create_database_engine(make_url(value))
+
+
 @pytest.mark.parametrize("trusted,matching", [(True, True), (False, True), (True, False)])
 def test_real_driver_checks_ca_and_hostname(monkeypatch, tmp_path, ca_file, trusted, matching):
     """A local synthetic PostgreSQL SSL negotiation; no real DB or external calls."""
@@ -343,3 +366,25 @@ def test_real_driver_checks_ca_and_hostname(monkeypatch, tmp_path, ca_file, trus
         assert not thread.is_alive()
         assert not errors
         assert startup.is_set() == (trusted and matching)
+
+
+@pytest.mark.parametrize("mode", ["staging", "production"])
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none", "", "same-origin, cross-site"])
+def test_conflicting_browser_metadata_blocks_writes(monkeypatch, mode, site):
+    monkeypatch.setenv("APP_ENV", mode)
+    monkeypatch.setenv("COPILOT_PUBLIC_ORIGIN", ORIGIN)
+    with TestClient(browser_app()) as client:
+        headers = {"Origin": ORIGIN, "Sec-Fetch-Site": site}
+        assert client.post("/probe", headers=headers).status_code == 403
+        assert client.get("/probe", headers=headers).status_code == 200
+
+
+def test_fetch_metadata_cannot_replace_origin_or_repeat(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("COPILOT_PUBLIC_ORIGIN", ORIGIN)
+    site = ("Sec-Fetch-Site", "same-origin")
+    with TestClient(browser_app()) as client:
+        assert client.post("/probe", headers=[site]).status_code == 403
+        headers = [("Origin", ORIGIN), site]
+        assert client.post("/probe", headers=headers).status_code == 200
+        assert client.post("/probe", headers=[*headers, site]).status_code == 403

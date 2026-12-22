@@ -94,6 +94,8 @@ evidence produces exit 2 without a partial summary. Stop on any pipeline failure
 The check assumes promotion preserved both digests. It trusts its input files
 and stdin and does not verify AWS provenance or deployment approval.
 
+The paired scan JSON includes severity_totals across both images and blocked_components for triage. Totals count findings per image, so a shared vulnerability can count twice. Any high or critical finding still blocks the pair.
+
 ### Fetch both scans directly
 
 After promoting the images, use the AWS CLI v2 with the read-only scan review
@@ -308,3 +310,5 @@ References: [GitHub OIDC on AWS](https://docs.github.com/en/actions/how-tos/secu
 [Terraform mocked-provider tests](https://developer.hashicorp.com/terraform/language/tests/mocking).
 
 Staging preflight rejects repeated JSON keys in run metadata, publication records and handover jobs, including nested objects. Run IDs and job counts must be integers. If evidence is ambiguous, inspect the original CI run and regenerate the records before staging review.
+
+The basic scan gate treats any non-null pagination token as incomplete, including malformed empty values. If enhancedFindings is present it must be an empty list. Fetch a fresh complete basic scan if either check fails.
