@@ -152,6 +152,10 @@ database until verification and a documented retention decision. Record actual
 recovery times and the latest restorable time. Terraform state versions do not
 back up database contents. [RDS recovery](https://docs.aws.amazon.com/AmazonRDS/latest/gettingstartedguide/managing-backup-restore.html)
 
+### Verify the restored ECS service
+
+After rollback settles, save a fresh ECS describe-services response for the staging service. In Bash run `python backend/check_rollback_service.py "$SERVICE_ARN" "$ROLLBACK_TASK_ARN" < service.json` with the independently selected service and task definition ARNs. Expect one completed primary deployment with one running task and no pending tasks. Verify target health and data separately.
+
 ### Check a proposed image rollback
 
 With authenticated GitHub CLI read access, run from the repository root using
