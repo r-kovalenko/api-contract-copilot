@@ -1,6 +1,8 @@
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+import yaml
 
 from check_environment import invalid_settings, main
 
@@ -92,3 +94,24 @@ def test_output_never_includes_values(capsys, invalid):
     captured = capsys.readouterr()
     assert "synthetic" not in captured.out + captured.err
     assert ("OPENAI_MODEL" in captured.out) == invalid
+
+
+def test_environment_dispatch_scope():
+    path = Path(__file__).resolve().parents[2] / ".github/workflows/check-environment.yml"
+    config = yaml.load(path.read_text(encoding="utf8"), Loader=yaml.BaseLoader)
+    assert list(config["on"]) == ["workflow_dispatch"]
+    choice = config["on"]["workflow_dispatch"]["inputs"]["environment"]
+    assert choice["options"] == ["staging", "production"]
+    assert config["permissions"] == {"contents": "read"}
+    job = config["jobs"]["validate"]
+    assert job["if"] == (
+        "github.repository == 'r-kovalenko/api-contract-copilot' && "
+        "github.ref == 'refs/heads/main' && "
+        "(inputs.environment == 'staging' || inputs.environment == 'production')"
+    )
+    assert job["environment"]["name"] == "${{ inputs.environment }}"
+    assert "permissions" not in job
+    assert job["steps"][0]["with"]["persist-credentials"] == "false"
+    validator = job["steps"][-1]
+    assert validator["run"] == "python backend/check_environment.py"
+    assert str(config).count("secrets.") == str(validator["env"]).count("secrets.") == 2
