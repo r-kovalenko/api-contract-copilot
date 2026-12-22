@@ -110,6 +110,10 @@ def test_empty_scan_with_explicit_totals(report):
         {"imageScanStatus": {"status": "IN_PROGRESS"}},
         {"nextToken": "more"},
         {"NextToken": "more"},
+        {"NextToken": False},
+        {"nextToken": 0},
+        {"nextToken": ""},
+        {"NextToken": []},
         {"imageScanFindings": {}},
     ],
 )
@@ -127,6 +131,9 @@ def test_unusable_evidence(report, change):
         {"findingSeverityCounts": {"HIGH": -1}},
         {"findingSeverityCounts": {"OTHER": 0}},
         {"enhancedFindings": [{}]},
+        {"enhancedFindings": False},
+        {"enhancedFindings": {}},
+        {"enhancedFindings": None},
     ],
 )
 def test_no_silent_partial_or_malformed_success(report, change):
@@ -143,3 +150,8 @@ def test_no_silent_partial_or_malformed_success(report, change):
 def test_bad_input(raw):
     with pytest.raises(ValueError):
         evaluate(raw, REGISTRY, "backend", DIGEST)
+
+
+def test_complete_basic_scan_with_explicit_empty_enhanced_list(report):
+    report["imageScanFindings"]["enhancedFindings"] = []
+    assert not check(report)["blocked"]

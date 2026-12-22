@@ -12,7 +12,10 @@ permissions:
   contents: read
 jobs:
   validate:
-    if: github.ref == 'refs/heads/main' && (inputs.environment == 'staging' || inputs.environment == 'production')
+    if: >-
+      github.repository == 'r-kovalenko/api-contract-copilot' &&
+      github.ref == 'refs/heads/main' &&
+      (inputs.environment == 'staging' || inputs.environment == 'production')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment:

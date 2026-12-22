@@ -9,7 +9,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from check_ecr_scan import MAX_BYTES, evaluate, require_fresh, unique_fields
+from check_ecr_scan import LEVELS, MAX_BYTES, evaluate, require_fresh, unique_fields
 
 COMPONENTS = ("backend", "frontend")
 
@@ -104,6 +104,10 @@ def review(
         "run_id": metadata["run_id"],
         "attempt": metadata["attempt"],
         "scans": results,
+        "severity_totals": {
+            level: sum(scan["counts"][level] for scan in results.values()) for level in LEVELS
+        },
+        "blocked_components": [name for name, scan in results.items() if scan["blocked"]],
         "blocked": any(result["blocked"] for result in results.values()),
     }
 

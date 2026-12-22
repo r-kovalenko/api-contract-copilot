@@ -18,6 +18,7 @@ REGISTRY = "123456789012"
         ("stale", 2),
         ("expired_during_review", 2),
         ("backend", 1),
+        ("both", 1),
         ("frontend", 1),
         ("missing", 2),
         ("swapped", 2),
@@ -52,6 +53,8 @@ def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
         digest = "sha256:" + letter * 64
         images[component] = f"ghcr.io/r-kovalenko/api-contract-copilot-{component}@{digest}"
         severity = "HIGH" if case == component else "LOW"
+        if case == "both":
+            severity = "CRITICAL" if component == "frontend" else "HIGH"
         report = {
             "registryId": REGISTRY,
             "repositoryName": f"api-contract-copilot-staging/{component}",
@@ -119,5 +122,11 @@ def test_release_pair(tmp_path, monkeypatch, capsys, case, expected):
         result = json.loads(out)
         assert set(result["scans"]) == {"backend", "frontend"}
         assert result["blocked"] is bool(expected)
+        totals = result["severity_totals"]
+        assert sum(totals.values()) == 2
+        assert totals["HIGH"] == int(bool(expected))
+        assert totals["CRITICAL"] == int(case == "both")
+        blocked = ["backend", "frontend"] if case == "both" else ([case] if expected else [])
+        assert result["blocked_components"] == blocked
         if case == "fresh":
             assert len({s["verified_times"]["checkedAt"] for s in result["scans"].values()}) == 1
