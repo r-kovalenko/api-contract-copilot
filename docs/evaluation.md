@@ -202,6 +202,6 @@ an unrelated sentence from the same source fails. This checks one curated answer
 and does not establish general semantic accuracy.
 The live report omits prompts, replies, keys and exception messages.
 
-The full CI pytest run loads `-p evaluation.regression` and adds approval safety and trace coverage to the job summary. Counts represent seven approval scenarios and six trace scenarios, not production traffic or code coverage. Each requires successful setup, execution and teardown. Missing, skipped or failed cases block CI. Update the explicit scenario list when renaming tests.
+The full CI pytest run loads `-p evaluation.regression` and adds approval safety and trace coverage to the job summary. Counts represent seven approval scenarios, six trace scenarios and four MCP availability scenarios (healthy, either demo offline, both offline), not production traffic or code coverage. Each requires successful setup, execution and teardown. Missing, skipped or failed cases block CI. Update the explicit scenario list when renaming tests.
 
 The python-test-results artifact includes `regression.json` alongside JUnit results. It contains scenario counts and the fixed IDs of incomplete scenarios. `scenarios_passed` covers only these checks. Confirm the full CI result separately before release.
