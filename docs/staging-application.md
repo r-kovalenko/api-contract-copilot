@@ -173,3 +173,5 @@ existing Compose-mode container checks. Passing tests do not establish live RDS,
 ALB authentication, certificate issuance, or security-group behavior.
 
 The proxy smoke test requires one copy of each configured browser security header on the homepage, API reads and writes, health checks, and event streams. It also checks rejected writes (403), oversized bodies (413), and unavailable storage (503). Review header policy changes alongside the smoke test before deployment.
+
+For staging and production writes, the exact Origin header remains mandatory. If Sec-Fetch-Site is present, the API requires one same-origin value. Clients that omit fetch metadata still pass the origin check with the configured Origin. Preserve these headers through the proxy. This check does not authenticate callers.
