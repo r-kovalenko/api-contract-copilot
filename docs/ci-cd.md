@@ -69,7 +69,13 @@ The workflow skips other branches and forks. It uses read-only repository
 and Actions access, with no AWS identity or protected environment credentials.
 
 Download `release-review-<review run ID>-<attempt>` within seven days and
-extract both files. Run `sha256sum -c handover.sha256` from that directory
+extract both files. From the repository root, run
+`python scripts/verify_handover.py PATH_TO_EXTRACTED_FOLDER SUMMARY_SHA256`.
+Copy the lowercase digest from the original GitHub job summary. The command
+checks both files, rejects renamed entries and empty or oversized drafts,
+and exits with code 2 on failure. It does not grant release approval.
+
+For a manual check, run `sha256sum -c handover.sha256` from that directory
 or `Get-FileHash .\handover.md -Algorithm SHA256` in PowerShell. Compare the
 digest to the **original review run summary** before using the draft. A
 checksum alongside the file alone cannot authenticate its origin. If the
@@ -138,3 +144,5 @@ GitHub environment secrets are prepared as described in [credential handling](se
 Publication requires positive decimal run and attempt IDs. After checking the immutable image against the smoke test, CI pulls the commit tag again. A changed or ambiguous digest stops evidence generation. This is a point-in-time check. Deploy by the recorded digest.
 
 The release handover requires a passing frontend build and links to the successful mocked AWS security tests for both foundation and state-bootstrap. Older runs missing those jobs cannot supply a complete handover. These checks do not establish that staging was deployed.
+
+After collecting handover links the reviewer rechecks the source run. A new attempt, changed commit or loss of successful status stops the draft. Wait for the current attempt to finish and repeat review.
