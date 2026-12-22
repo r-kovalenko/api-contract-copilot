@@ -94,6 +94,8 @@ evidence produces exit 2 without a partial summary. Stop on any pipeline failure
 The check assumes promotion preserved both digests. It trusts its input files
 and stdin and does not verify AWS provenance or deployment approval.
 
+The paired scan JSON includes severity_totals across both images and blocked_components for triage. Totals count findings per image, so a shared vulnerability can count twice. Any high or critical finding still blocks the pair.
+
 ### Fetch both scans directly
 
 After promoting the images, use the AWS CLI v2 with the read-only scan review
