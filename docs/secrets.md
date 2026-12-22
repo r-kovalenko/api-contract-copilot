@@ -76,3 +76,5 @@ If a credential leaks, revoke/rotate it at the provider, update GitHub and the r
 References: [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [OWASP Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
 
 The manual environment check runs only from main in r-kovalenko/api-contract-copilot. Forks and other refs skip validation. A skipped job provides no deployment evidence.
+
+For the offline-model ECS task, run `python backend/check_task_secrets.py "$DATABASE_SECRET_ARN" < task.json` in Bash with the independently approved Secrets Manager ARN. Only the backend may reference DATABASE_URL. Environment files and extra secret mappings fail review. Name checks cannot detect arbitrary secret values or validate IAM access.
