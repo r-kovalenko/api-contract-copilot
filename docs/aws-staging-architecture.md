@@ -322,3 +322,5 @@ extras without double counting. Use up to eight decimals for hourly rates and
 two for other inputs. Totals round up to cents. The example produces $103.80
 and $38.20. Record the estimate date, region, quote link and the resulting
 table for owner review. The tool has no AWS access and enforces no spending cap.
+
+After single-task rollback settles, obtain the replacement task IPv4 address from ECS and fresh unfiltered describe-target-health JSON for the staging target group. Run `python backend/check_rollback_target.py "$TASK_IP" < health.json` in Bash. Multiple targets, draining tasks and active overrides require further review. This offline check cannot verify the task revision or replace authenticated smoke tests.
