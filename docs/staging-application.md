@@ -85,6 +85,14 @@ migration revision. `/api/health` is process liveness and does not prove databas
 TLS or authentication. Local mode preserves existing database behavior.
 [PostgreSQL TLS behavior](https://www.postgresql.org/docs/17/libpq-connect.html)
 
+## Check the proposed ECS images
+
+Save verified staging preflight JSON as candidate.json. In Bash run
+`python backend/check_task_images.py candidate.json "$ACCOUNT" "$REGION" < task.json`
+on the proposed registration input. Only backend and frontend containers using
+the corresponding staging ECR digests pass. This offline comparison assumes
+a trusted candidate and does not verify image availability or authorize rollout.
+
 ## Frontend container modes
 
 Before starting either image, CI checks final environment names and Docker label
