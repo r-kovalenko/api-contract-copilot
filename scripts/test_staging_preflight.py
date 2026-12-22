@@ -199,6 +199,8 @@ def test_handover_is_a_draft_with_only_verified_evidence(regression):
     assert "proxy" in output and "/job/89#step:2:1" in output
     assert "[Frontend tests and build](" in output
     assert output.count("Test security boundaries with mocked AWS") == 2
+    assert output.count("Publish tested image") == 2
+    assert output.count("Verify published digest against smoke-tested image") == 2
     assert output.count(DIGEST) == 2
     assert "owner approval pending" in output and "[x]" not in output
     assert "private-runner" not in output
@@ -317,3 +319,23 @@ def test_skipped_terraform_tests_cannot_supply_evidence(regression):
 def test_recheck_after_handover_collection(regression, change):
     with pytest.raises(ValueError):
         render([regression], final_run=change)
+
+
+@pytest.mark.parametrize("index", [0, 1])
+@pytest.mark.parametrize("fault", ["skipped", "missing", "early", "duplicate"])
+def test_publication_must_follow_smoke_checks(regression, index, fault):
+    jobs = [
+        evidence_job("Container (backend)", 88),
+        evidence_job("Container (frontend)", 89),
+    ]
+    steps = jobs[index]["steps"]
+    if fault == "skipped":
+        steps[-2]["conclusion"] = "skipped"
+    elif fault == "missing":
+        steps.pop()
+    elif fault == "early":
+        steps[-2]["number"] = 1
+    else:
+        steps.append(steps[-1])
+    with pytest.raises(ValueError):
+        render([regression], containers=jobs)
