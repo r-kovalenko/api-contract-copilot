@@ -26,7 +26,8 @@ class OriginGuard:
             and scope["method"] not in {"GET", "HEAD", "OPTIONS"}
         ):
             origins = [value for key, value in scope["headers"] if key.lower() == b"origin"]
-            if origins != [self.origin]:
+            sites = [value for key, value in scope["headers"] if key.lower() == b"sec-fetch-site"]
+            if origins != [self.origin] or (sites and sites != [b"same-origin"]):
                 await JSONResponse({"detail": "Request origin is not allowed"}, 403)(
                     scope, receive, send
                 )
