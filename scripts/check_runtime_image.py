@@ -38,6 +38,16 @@ def check(image, command=docker):
     config = json.loads(
         command("image", "inspect", "--format", "{{json .Config}}", image)
     )
+    for field in ("Entrypoint", "Cmd"):
+        args = config.get(field)
+        if args is None:
+            continue
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            raise ValueError("Invalid image startup metadata")
+        for arg in args:
+            for name in re.findall(r"(?<![\w-])(?:--)?([A-Za-z_][\w-]*)(?=\s*=)", arg):
+                if forbidden(name.replace("-", "_")):
+                    raise ValueError("Forbidden image startup assignment")
     entries = config["Env"]
     if not isinstance(entries, list) or not config["User"]:
         raise ValueError("Missing environment metadata or explicit runtime user")
