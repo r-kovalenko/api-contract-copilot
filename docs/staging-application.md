@@ -21,6 +21,12 @@ does not forward these deployment variables and remains a local-only preview.
 Restart processes after changing these settings; middleware and connection pools
 are initialized and cached during a process lifetime.
 
+## Missing migration metadata
+
+If the image has no Alembic revisions or cannot read its migration directory,
+readiness returns 503 before connecting to PostgreSQL. Liveness stays available.
+Verify the packaged migration files before retrying a rollout.
+
 ## Startup and missing secrets
 
 In staging and production, FastAPI validates the database configuration during
