@@ -2,6 +2,8 @@
 
 Use separate `staging` and `production` environments in each repository. Only `main` is allowed, and a required owner review gates jobs referencing that environment. Self-review is allowed for this one-person project so it does not deadlock. When another maintainer joins, require independent review. Environment protection is not hosting: no server or paid resource is provisioned.
 
+The staging scan workflow requires all three temporary role outputs before invoking the scan client. Missing credentials stop the step before report creation. Check the role assumption step and keep long-lived keys out of the workflow.
+
 ## Store values directly in GitHub
 
 Open repository **Settings â†’ Environments â†’ staging (or production) â†’ Environment secrets â†’ Add environment secret**. Never paste credentials into issues, PRs, Markdown, workflow YAML, or chat.
