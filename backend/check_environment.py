@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import PurePosixPath
 from urllib.parse import parse_qsl, unquote, urlsplit
 
-from app.deployment import valid_openai_model, valid_public_origin
+from app.deployment import valid_database_host, valid_openai_model, valid_public_origin
 
 
 def valid_database_url(value: str) -> bool:
@@ -21,7 +21,7 @@ def valid_database_url(value: str) -> bool:
             url.netloc.count("@") != 1
             or url.netloc.endswith(":")
             or url.port == 0
-            or not re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?", url.hostname or "")
+            or not valid_database_host(url.hostname)
             or not re.fullmatch(r"/[^/]+", url.path)
         ):
             return False
