@@ -366,3 +366,25 @@ def test_real_driver_checks_ca_and_hostname(monkeypatch, tmp_path, ca_file, trus
         assert not thread.is_alive()
         assert not errors
         assert startup.is_set() == (trusted and matching)
+
+
+@pytest.mark.parametrize("mode", ["staging", "production"])
+@pytest.mark.parametrize("site", ["cross-site", "same-site", "none", "", "same-origin, cross-site"])
+def test_conflicting_browser_metadata_blocks_writes(monkeypatch, mode, site):
+    monkeypatch.setenv("APP_ENV", mode)
+    monkeypatch.setenv("COPILOT_PUBLIC_ORIGIN", ORIGIN)
+    with TestClient(browser_app()) as client:
+        headers = {"Origin": ORIGIN, "Sec-Fetch-Site": site}
+        assert client.post("/probe", headers=headers).status_code == 403
+        assert client.get("/probe", headers=headers).status_code == 200
+
+
+def test_fetch_metadata_cannot_replace_origin_or_repeat(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("COPILOT_PUBLIC_ORIGIN", ORIGIN)
+    site = ("Sec-Fetch-Site", "same-origin")
+    with TestClient(browser_app()) as client:
+        assert client.post("/probe", headers=[site]).status_code == 403
+        headers = [("Origin", ORIGIN), site]
+        assert client.post("/probe", headers=headers).status_code == 200
+        assert client.post("/probe", headers=[*headers, site]).status_code == 403
