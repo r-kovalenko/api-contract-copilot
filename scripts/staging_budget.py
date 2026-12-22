@@ -24,9 +24,15 @@ def compare(ceiling, estimates):
         duration = amount(hours)
         if duration > 744:
             raise ValueError("Active hours must be at most 744 per month")
-        total = amount(fixed) + amount(hourly, 8) * duration + amount(extras)
+        baseline = amount(fixed) + amount(extras)
+        rate = amount(hourly, 8)
+        available = limit - baseline
+        max_hours = None
+        if available >= 0:
+            max_hours = min(744, int(available // rate)) if rate else 744
+        total = baseline + rate * duration
         total = total.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
-        rows[name] = (total, limit - total)
+        rows[name] = (total, limit - total, max_hours)
     return rows
 
 
@@ -47,11 +53,12 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     print("Estimate only. No spending approval.")
-    print("| Option | Monthly USD | Remaining USD | Budget |")
-    print("| --- | ---: | ---: | --- |")
-    for name, (total, margin) in rows.items():
+    print("| Option | Monthly USD | Remaining USD | Budget | Max whole hours |")
+    print("| --- | ---: | ---: | --- | ---: |")
+    for name, (total, margin, max_hours) in rows.items():
         status = "Over" if margin < 0 else "Within"
-        print(f"| {name} | {total:.2f} | {margin:.2f} | {status} |")
+        hours = "Over at idle" if max_hours is None else str(max_hours)
+        print(f"| {name} | {total:.2f} | {margin:.2f} | {status} | {hours} |")
 
 
 if __name__ == "__main__":
