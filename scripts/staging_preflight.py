@@ -30,37 +30,36 @@ def gh(*args):
     ).stdout
 
 
-def preflight(run_id, commit, invoke=gh):
+def check_run(run_id, commit, invoke=gh):
     if run_id <= 0 or not re.fullmatch("[0-9a-f]{40}", commit):
         raise ValueError("Expected a positive run ID and full commit SHA")
     endpoint = f"repos/{REPO}/actions/runs/{run_id}"
 
-    def check_run():
-        run = read_evidence(invoke("api", "--hostname", "github.com", endpoint))
-        expected = {
-            "id": run_id,
-            "path": ".github/workflows/ci.yml",
-            "event": "push",
-            "head_branch": "main",
-            "head_sha": commit,
-            "status": "completed",
-            "conclusion": "success",
-        }
-        if not isinstance(run, dict) or any(
-            run.get(k) != v for k, v in expected.items()
-        ):
-            raise ValueError("Expected successful main CI for this commit")
-        attempt = run["run_attempt"]
-        if (
-            type(run["id"]) is not int
-            or run["head_repository"]["full_name"] != REPO
-            or type(attempt) is not int
-            or attempt < 1
-        ):
-            raise ValueError("Invalid source or attempt")
-        return attempt
+    run = read_evidence(invoke("api", "--hostname", "github.com", endpoint))
+    expected = {
+        "id": run_id,
+        "path": ".github/workflows/ci.yml",
+        "event": "push",
+        "head_branch": "main",
+        "head_sha": commit,
+        "status": "completed",
+        "conclusion": "success",
+    }
+    if not isinstance(run, dict) or any(run.get(k) != v for k, v in expected.items()):
+        raise ValueError("Expected successful main CI for this commit")
+    attempt = run["run_attempt"]
+    if (
+        type(run["id"]) is not int
+        or run["head_repository"]["full_name"] != REPO
+        or type(attempt) is not int
+        or attempt < 1
+    ):
+        raise ValueError("Invalid source or attempt")
+    return attempt
 
-    attempt = check_run()
+
+def preflight(run_id, commit, invoke=gh):
+    attempt = check_run(run_id, commit, invoke)
     images = {}
     for component in ("backend", "frontend"):
         with tempfile.TemporaryDirectory() as directory:
@@ -97,7 +96,7 @@ def preflight(run_id, commit, invoke=gh):
         ) or not re.fullmatch(DIGEST, record["tested_image_id"]):
             raise ValueError("Invalid image identity")
         images[component] = record["image"]
-    if check_run() != attempt:
+    if check_run(run_id, commit, invoke) != attempt:
         raise ValueError("Run changed during verification")
     return {"commit": commit, "run_id": run_id, "attempt": attempt, "images": images}
 
@@ -237,6 +236,8 @@ def handover(result, invoke=gh):
             "Keep secrets, raw traces and personal data out of this record.",
         ]
     )
+    if check_run(run_id, sha, invoke) != attempt:
+        raise ValueError("Run changed during handover")
     return "\n".join(lines)
 
 

@@ -75,8 +75,24 @@ def test_report_preserves_failure(tmp_path, status):
         tmp_path,
         "scan",
         f'echo "{{}}"; return {status}',
+        AWS_ACCESS_KEY_ID="synthetic",
+        AWS_SECRET_ACCESS_KEY="synthetic",
+        AWS_SESSION_TOKEN="synthetic",
         REGISTRY="123456789012",
         AWS_REGION="us-east-1",
         MAX_AGE="24",
     )
     assert result == (status, "report=true\n" if status < 2 else "")
+
+
+@pytest.mark.parametrize(
+    "missing", ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN"]
+)
+def test_missing_role_output_stops_before_scan(tmp_path, missing):
+    (tmp_path / "candidate.json").write_text("{}")
+    credentials = dict(
+        AWS_ACCESS_KEY_ID="fake", AWS_SECRET_ACCESS_KEY="fake", AWS_SESSION_TOKEN="fake"
+    )
+    credentials[missing] = ""
+    assert execute(tmp_path, "scan", 'echo "{}"', **credentials) == (2, "")
+    assert not (tmp_path / "scan-review.json").exists()
