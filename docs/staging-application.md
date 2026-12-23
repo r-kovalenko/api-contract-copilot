@@ -59,6 +59,8 @@ logout/revocation and direct-task access denial require later live infrastructur
 
 ## Verified PostgreSQL TLS
 
+Deployment validation and runtime TLS setup require a database hostname of at most 253 characters with nonempty labels of up to 63 characters. Labels cannot start or end in a hyphen. Explicit ports must be in the range 1–65535.
+
 The shared database engine factory (including online Alembic migrations) forces
 `sslmode=verify-full` and uses the mounted `COPILOT_DB_CA_FILE`. It disables GSS
 encryption preference so it cannot substitute for the required TLS connection.
@@ -84,6 +86,14 @@ No RDS-specific bundle or secret is provisioned by this PR.
 migration revision. `/api/health` is process liveness and does not prove database
 TLS or authentication. Local mode preserves existing database behavior.
 [PostgreSQL TLS behavior](https://www.postgresql.org/docs/17/libpq-connect.html)
+
+## Check the proposed ECS images
+
+Save verified staging preflight JSON as candidate.json. In Bash run
+`python backend/check_task_images.py candidate.json "$ACCOUNT" "$REGION" < task.json`
+on the proposed registration input. Only backend and frontend containers using
+the corresponding staging ECR digests pass. This offline comparison assumes
+a trusted candidate and does not verify image availability or authorize rollout.
 
 ## Frontend container modes
 
