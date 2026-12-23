@@ -59,6 +59,8 @@ logout/revocation and direct-task access denial require later live infrastructur
 
 ## Verified PostgreSQL TLS
 
+Deployment validation and runtime TLS setup require a database hostname of at most 253 characters with nonempty labels of up to 63 characters. Labels cannot start or end in a hyphen. Explicit ports must be in the range 1–65535.
+
 The shared database engine factory (including online Alembic migrations) forces
 `sslmode=verify-full` and uses the mounted `COPILOT_DB_CA_FILE`. It disables GSS
 encryption preference so it cannot substitute for the required TLS connection.
@@ -84,6 +86,14 @@ No RDS-specific bundle or secret is provisioned by this PR.
 migration revision. `/api/health` is process liveness and does not prove database
 TLS or authentication. Local mode preserves existing database behavior.
 [PostgreSQL TLS behavior](https://www.postgresql.org/docs/17/libpq-connect.html)
+
+## Check the proposed ECS images
+
+Save verified staging preflight JSON as candidate.json. In Bash run
+`python backend/check_task_images.py candidate.json "$ACCOUNT" "$REGION" < task.json`
+on the proposed registration input. Only backend and frontend containers using
+the corresponding staging ECR digests pass. This offline comparison assumes
+a trusted candidate and does not verify image availability or authorize rollout.
 
 ## Frontend container modes
 
@@ -173,3 +183,5 @@ existing Compose-mode container checks. Passing tests do not establish live RDS,
 ALB authentication, certificate issuance, or security-group behavior.
 
 The proxy smoke test requires one copy of each configured browser security header on the homepage, API reads and writes, health checks, and event streams. It also checks rejected writes (403), oversized bodies (413), and unavailable storage (503). Review header policy changes alongside the smoke test before deployment.
+
+For staging and production writes, the exact Origin header remains mandatory. If Sec-Fetch-Site is present, the API requires one same-origin value. Clients that omit fetch metadata still pass the origin check with the configured Origin. Preserve these headers through the proxy. This check does not authenticate callers.
