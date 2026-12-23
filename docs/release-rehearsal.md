@@ -103,3 +103,5 @@ create the task must no longer be available.
       readiness, then exercise rollback and restore against disposable data.
 - [ ] Record outstanding risks, recovery evidence and operator sign-off in #69.
       Keep release approval pending until the staging gates have evidence.
+
+To check a recorded receipt against the candidate, copy all three full commit IDs independently from the reviewed handover. In Bash run `python backend/check_demo_receipt.py "$COPILOT_SHA" "$PROVIDER_SHA" "$CONSUMER_SHA" < demo-receipt.json`. Verify the original successful Actions run separately. Matching JSON alone cannot establish provenance.
