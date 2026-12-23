@@ -4,7 +4,7 @@ import argparse
 import json
 import subprocess
 
-from staging_preflight import REPO, gh, preflight
+from staging_preflight import REPO, gh, preflight, read_evidence
 
 
 def migration_signal(files):
@@ -32,7 +32,7 @@ def review(current_run, current_sha, target_run, target_sha, invoke=gh):
         raise ValueError("Select two distinct publications")
     current = preflight(current_run, current_sha, invoke)
     target = preflight(target_run, target_sha, invoke)
-    comparison = json.loads(
+    comparison = read_evidence(
         invoke(
             "api",
             "--hostname",
@@ -42,6 +42,10 @@ def review(current_run, current_sha, target_run, target_sha, invoke=gh):
     )
     if (
         comparison["status"] != "ahead"
+        or type(comparison["ahead_by"]) is not int
+        or comparison["ahead_by"] <= 0
+        or type(comparison["behind_by"]) is not int
+        or comparison["behind_by"] != 0
         or comparison["base_commit"]["sha"] != target_sha
         or comparison["merge_base_commit"]["sha"] != target_sha
     ):
@@ -57,6 +61,7 @@ def review(current_run, current_sha, target_run, target_sha, invoke=gh):
         "current": current,
         "rollback_candidate": target,
         "changed_components": changed,
+        "commits_to_roll_back": comparison["ahead_by"],
         "migration_changes": migration_signal(comparison.get("files")),
         "requires_operator_review": True,
     }
