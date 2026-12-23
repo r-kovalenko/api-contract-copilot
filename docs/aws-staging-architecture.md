@@ -154,6 +154,8 @@ back up database contents. [RDS recovery](https://docs.aws.amazon.com/AmazonRDS/
 
 ### Check a proposed image rollback
 
+Rollback review reports `commits_to_roll_back` from the GitHub comparison. It requires a positive ahead count, zero behind and an exact ancestor match. Duplicate JSON fields and contradictory counts stop review. The count measures Git history, not database migrations.
+
 With authenticated GitHub CLI read access, run from the repository root using
 two successful main CI run IDs and full lowercase commit SHAs.
 
