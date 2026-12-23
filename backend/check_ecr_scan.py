@@ -55,8 +55,8 @@ def evaluate(
         or report["repositoryName"] != f"api-contract-copilot-staging/{component}"
         or report["imageId"]["imageDigest"] != digest
         or report["imageScanStatus"]["status"] != "COMPLETE"
-        or report.get("nextToken")
-        or report.get("NextToken")
+        or report.get("nextToken") is not None
+        or report.get("NextToken") is not None
     ):
         raise ValueError("Incomplete or mismatched scan")
     scan = report["imageScanFindings"]
@@ -66,7 +66,7 @@ def evaluate(
     counts = scan["findingSeverityCounts"]
     findings = scan["findings"]
     if (
-        scan.get("enhancedFindings")
+        scan.get("enhancedFindings", []) != []
         or not isinstance(findings, list)
         or not isinstance(counts, dict)
         or any(k not in LEVELS or type(v) is not int or v < 0 for k, v in counts.items())

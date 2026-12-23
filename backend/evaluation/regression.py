@@ -1,5 +1,6 @@
 """Opt-in pytest plugin for mandatory, named CI regression scenarios."""
 
+import json
 import os
 from pathlib import Path
 
@@ -42,13 +43,24 @@ class Regression:
     def pytest_sessionfinish(self, session, exitstatus):
         passed = self.results()
         lines = ["## Required regression scenarios", ""]
+        groups = {}
         for label, cases in GROUPS.items():
             count = sum("tests/test_" + case in passed for case in cases)
+            groups[label] = {"passed": count, "required": len(cases)}
             lines.append(f"- {label} — {count}/{len(cases)} passed")
         missing = EXPECTED - passed
         lines.extend(f"- Incomplete or failed `{node}`" for node in sorted(missing))
         summary = "\n".join(lines) + "\n"
         print(summary)
+        output = Path("test-results/regression.json")
+        output.parent.mkdir(exist_ok=True)
+        payload = {
+            "schema_version": 1,
+            "groups": groups,
+            "incomplete": sorted(missing),
+            "scenarios_passed": not missing,
+        }
+        output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         if path := os.environ.get("GITHUB_STEP_SUMMARY"):
             with Path(path).open("a", encoding="utf-8") as stream:
                 stream.write(summary)
