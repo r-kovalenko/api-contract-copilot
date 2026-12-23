@@ -43,3 +43,26 @@ def test_exact_task_pair(fault):
             run()
     else:
         run()
+
+
+@pytest.mark.parametrize("existing", [True, False])
+def test_render_only_explicit_image_slots(existing):
+    names = ["frontend", "backend"]
+    images = {
+        n: f"ghcr.io/r-kovalenko/api-contract-copilot-{n}@sha256:" + ch * 64
+        for n, ch in zip(names, "ab", strict=True)
+    }
+    candidate = json.dumps({"images": images})
+    rows = [{"name": n, "image": n.upper() + "_ECR_DIGEST_URI"} for n in names]
+    if existing:
+        rows[1]["image"] = "preserve"
+    task = json.dumps({"family": "review", "containerDefinitions": rows})
+    args = (candidate, task, "123456789012", "us-east-1")
+    if existing:
+        with pytest.raises(ValueError):
+            verify(*args, render=True)
+        return
+    result = json.loads(verify(*args, render=True))
+    assert result["family"] == "review"
+    for row in result["containerDefinitions"]:
+        assert row["image"].endswith("@" + images[row["name"]].split("@")[1])
