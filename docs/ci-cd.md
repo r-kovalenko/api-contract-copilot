@@ -144,3 +144,5 @@ GitHub environment secrets are prepared as described in [credential handling](se
 Publication requires positive decimal run and attempt IDs. After checking the immutable image against the smoke test, CI pulls the commit tag again. A changed or ambiguous digest stops evidence generation. This is a point-in-time check. Deploy by the recorded digest.
 
 The release handover requires a passing frontend build and links to the successful mocked AWS security tests for both foundation and state-bootstrap. Older runs missing those jobs cannot supply a complete handover. These checks do not establish that staging was deployed.
+
+After collecting handover links the reviewer rechecks the source run. A new attempt, changed commit or loss of successful status stops the draft. Wait for the current attempt to finish and repeat review.

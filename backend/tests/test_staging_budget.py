@@ -55,3 +55,19 @@ def test_invalid_inputs_produce_no_estimate(field, value):
 def test_duplicate_estimate_is_not_overwritten():
     option = ["--option", "ec2", "1", "1", "1", "1"]
     assert invoke("--ceiling", "10", *option, *option).returncode == 2
+
+
+@pytest.mark.parametrize(
+    "fixed,rate,expected",
+    [
+        ("5", "0.30", "13"),
+        ("9", "0", "744"),
+        ("9", "1", "0"),
+        ("10", "0", "Over at idle"),
+        ("1", "0.00000001", "744"),
+    ],
+)
+def test_maximum_whole_hours_after_extras(fixed, rate, expected):
+    result = invoke("--ceiling", "10", "--option", "ec2", fixed, rate, "0", "1")
+    assert result.returncode == 0
+    assert result.stdout.rstrip().endswith(f"| {expected} |")
