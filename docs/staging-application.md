@@ -87,6 +87,14 @@ migration revision. `/api/health` is process liveness and does not prove databas
 TLS or authentication. Local mode preserves existing database behavior.
 [PostgreSQL TLS behavior](https://www.postgresql.org/docs/17/libpq-connect.html)
 
+## Fill the task image slots
+
+Use a trusted template containing FRONTEND_ECR_DIGEST_URI and BACKEND_ECR_DIGEST_URI
+as the respective image fields. In Bash run
+`python backend/check_task_images.py candidate.json "$ACCOUNT" "$REGION" --render rendered.json < template.json`.
+The output file must be new. Other fields are copied unchanged, so keep plaintext
+credentials out of the input and review remaining placeholders before registration.
+
 ## Check the proposed ECS images
 
 Save verified staging preflight JSON as candidate.json. In Bash run
