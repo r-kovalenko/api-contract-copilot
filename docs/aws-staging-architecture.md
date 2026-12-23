@@ -307,6 +307,13 @@ The offline check requires encrypted, available PostgreSQL metadata and a
 timezone-aware creation timestamp. It cannot prove KMS access, data integrity
 or restore success. Verify these on an isolated restored instance.
 
+### Recovery timing in CI
+
+The successful backend container drill appends whole seconds for archive restore
+through backend verification, configuration rollback after the outage probe,
+and forward migration through the readiness probe. The measurements include
+local container overhead. Record actual staging recovery times separately.
+
 ### Failed restore rehearsal
 
 Before timing a clean restore, the local rehearsal creates a conflicting workflow table on the disposable target. It requires the expected conflict, checks that project and session tables were rolled back and verifies the original marker row. Only then does it remove the fixture and retry the same archive. This checks PostgreSQL transaction behavior locally. A staging snapshot recovery exercise is still required.
