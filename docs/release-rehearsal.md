@@ -72,6 +72,14 @@ checkouts against their pins and refuses dirty checkouts or existing output file
 The JSON records the three commits and completed checks. It contains no logs or
 database settings. This local record still requires review against CI evidence.
 
+## Save the workflow receipt
+
+Download `demo-receipt-<run ID>-<attempt>` within seven days of a successful
+Demo rehearsal. Compare all three commits in `demo-receipt.json` with the
+candidate before linking the run in the release handover. A pull request run
+can record a temporary merge commit. Dispatch again on the intended main
+revision for release evidence. The receipt does not establish staging health.
+
 ## Release review
 
 In the CI browser walkthrough, the reviewer approves one internal task and

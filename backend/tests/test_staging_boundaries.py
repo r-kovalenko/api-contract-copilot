@@ -257,6 +257,29 @@ def test_socket_and_multiple_hosts_cannot_bypass_tls(monkeypatch, ca_file, host)
         session.create_database_engine(URL.create("postgresql+psycopg", host=host, database="app"))
 
 
+@pytest.mark.parametrize(
+    "host",
+    [
+        "db..example",
+        "db.-test",
+        "db-.example",
+        "a" * 64 + ".test",
+        ".".join(["b" * 63] * 4),
+        "db:0",
+        "db:65536",
+    ],
+)
+def test_invalid_database_endpoint_rejected_offline_and_at_runtime(monkeypatch, ca_file, host):
+    from check_environment import valid_database_url
+
+    value = f"postgresql+psycopg://user:synthetic@{host}/app"
+    assert not valid_database_url(value)
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("COPILOT_DB_CA_FILE", str(ca_file))
+    with pytest.raises(ValueError, match="verified database TLS"):
+        session.create_database_engine(make_url(value))
+
+
 @pytest.mark.parametrize("trusted,matching", [(True, True), (False, True), (True, False)])
 def test_real_driver_checks_ca_and_hostname(monkeypatch, tmp_path, ca_file, trusted, matching):
     """A local synthetic PostgreSQL SSL negotiation; no real DB or external calls."""

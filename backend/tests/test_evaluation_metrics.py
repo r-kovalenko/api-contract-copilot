@@ -90,4 +90,19 @@ def test_cli_exit_status_and_sanitized_artifact(monkeypatch, tmp_path, status, e
         assert "unavailable" in markdown
     else:
         assert f"Missed breaking changes **{expected}**" in markdown
+        assert "Micro precision" in markdown and "n/a" in markdown
         assert "12.500 ms" in markdown and "held_out | hybrid" in markdown
+
+
+def test_precision_counts_negative_hits_and_never_rewards_duplicates():
+    from evaluation.run import precision_label
+
+    cases = load_dataset().retrieval_cases
+    positive = next(case for case in cases if case.kind == "ambiguous")
+    negative = next(case for case in cases if case.kind == "negative")
+    sid = positive.relevant_source_ids[0]
+    empty = score_retrieval(positive, "keyword", [], {sid})
+    assert precision_label([empty]) == "n/a"
+    hits = score_retrieval(positive, "keyword", [sid, sid], {sid})
+    noise = score_retrieval(negative, "keyword", [sid], {sid})
+    assert precision_label([hits, noise]) == "33.3% (1/3)"

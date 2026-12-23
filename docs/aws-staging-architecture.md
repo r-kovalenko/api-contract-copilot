@@ -297,6 +297,16 @@ and alarms for no healthy targets, task restarts, API 5xx and RDS storage/CPU pr
 | RPO/RTO and backup retention | Proposed above; owner acceptance and drill pending |
 | Provisioning authorization | Not granted by this document or PR |
 
+### Check snapshot metadata before a recovery drill
+
+Use a fresh JSON response from RDS describe-db-snapshots for one snapshot.
+Supply the independently recorded snapshot ARN, source DB instance identifier
+and maximum acceptable age in hours. In Bash run
+`python backend/check_restore_snapshot.py "$ARN" "$DB_INSTANCE" "$MAX_HOURS" < snapshot.json`.
+The offline check requires encrypted, available PostgreSQL metadata and a
+timezone-aware creation timestamp. It cannot prove KMS access, data integrity
+or restore success. Verify these on an isolated restored instance.
+
 ### Failed restore rehearsal
 
 Before timing a clean restore, the local rehearsal creates a conflicting workflow table on the disposable target. It requires the expected conflict, checks that project and session tables were rolled back and verifies the original marker row. Only then does it remove the fixture and retry the same archive. This checks PostgreSQL transaction behavior locally. A staging snapshot recovery exercise is still required.
@@ -320,5 +330,8 @@ additional monthly USD. Include retained storage and other idle charges in
 fixed costs even at zero hours. Include usage allowances, taxes and overlap in
 extras without double counting. Use up to eight decimals for hourly rates and
 two for other inputs. Totals round up to cents. The example produces $103.80
-and $38.20. Record the estimate date, region, quote link and the resulting
+and $38.20. Max whole hours is the total affordable runtime after fixed
+costs and extras, rounded down and capped at 744 hours. The example gives
+666 and 744 hours respectively. Use the actual month length if shorter.
+Over at idle means even zero active hours exceed the ceiling. Record the estimate date, region, quote link and the resulting
 table for owner review. The tool has no AWS access and enforces no spending cap.
