@@ -112,3 +112,24 @@ def test_synthetic_report(configured, monkeypatch, mode, expected):
     assert report["reserved_micro_usd"] <= live.CAP_MICRO_USD
     assert "external_ms" in report
     assert "sensitive-output" not in raw and "display_name" not in raw
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("actual", []),
+        ("expected", []),
+        ("precision", 0.0),
+        ("missed_breaking", 1),
+        ("error", "private"),
+    ],
+)
+def test_rescore_passing_contract_before_live_call(configured, monkeypatch, field, value):
+    data = json.loads(live.BASELINE.read_text())
+    row = next(item for item in data["contracts"] if item["expected"])
+    row[field] = value
+    live.BASELINE.write_text(json.dumps(data))
+    monkeypatch.setattr(live, "provider_from_environment", lambda: pytest.fail("provider reached"))
+    assert live.main() == 1
+    assert json.loads(live.OUTPUT.read_text())["status"] == "configuration_error"
+    assert "private" not in live.OUTPUT.read_text()
