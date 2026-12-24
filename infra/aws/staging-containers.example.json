@@ -1,0 +1,79 @@
+{
+  "containerDefinitions": [
+    {
+      "name": "backend",
+      "essential": true,
+      "image": "BACKEND_ECR_DIGEST_URI",
+      "environment": [
+        {
+          "name": "APP_ENV",
+          "value": "staging"
+        },
+        {
+          "name": "LLM_PROVIDER",
+          "value": "fake"
+        },
+        {
+          "name": "LLM_ENABLE_LIVE",
+          "value": "0"
+        },
+        {
+          "name": "COPILOT_PUBLIC_ORIGIN",
+          "value": "HTTPS_ORIGIN"
+        },
+        {
+          "name": "COPILOT_DB_CA_FILE",
+          "value": "/run/certs/rds.pem"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "DATABASE_SECRET_ARN"
+        }
+      ],
+      "mountPoints": [
+        {
+          "sourceVolume": "rds-ca",
+          "containerPath": "/run/certs",
+          "readOnly": true
+        }
+      ],
+      "healthCheck": {
+        "command": [
+          "CMD",
+          "python",
+          "-c",
+          "import http.client; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=3); c.request('GET','/api/ready'); raise SystemExit(c.getresponse().status != 200)"
+        ],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 60
+      }
+    },
+    {
+      "name": "frontend",
+      "essential": true,
+      "image": "FRONTEND_ECR_DIGEST_URI",
+      "environment": [
+        {
+          "name": "COPILOT_PROXY_MODE",
+          "value": "staging"
+        }
+      ],
+      "portMappings": [
+        {
+          "containerPort": 8080,
+          "protocol": "tcp"
+        }
+      ],
+      "dependsOn": [
+        {
+          "containerName": "backend",
+          "condition": "HEALTHY"
+        }
+      ]
+    }
+  ]
+}
