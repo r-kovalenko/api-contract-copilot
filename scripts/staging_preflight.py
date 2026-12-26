@@ -110,6 +110,11 @@ EVIDENCE = (
 )
 
 
+PUBLICATION_STEPS = (
+    "Publish tested image",
+    "Verify published digest against smoke-tested image",
+)
+
 JOB_EVIDENCE = {
     "Python tests": EVIDENCE,
     "Frontend tests and build": (),
@@ -131,10 +136,12 @@ JOB_EVIDENCE = {
         "Check runtime user and baked-in credential names",
         "Verify staging startup rejects missing runtime configuration",
         "Verify PostgreSQL restore and backend configuration rollback",
+        *PUBLICATION_STEPS,
     ),
     "Container (frontend)": (
         "Check runtime user and baked-in credential names",
         "Smoke test staging proxy with synthetic same-task upstream",
+        *PUBLICATION_STEPS,
     ),
 }
 
@@ -208,6 +215,7 @@ def handover(result, invoke=gh):
             raise ValueError("Evidence job does not match the release")
         if not labels:
             lines.append(f"- [{name}]({base}/{run}/job/{job['id']})")
+        previous = 0
         for label in labels:
             steps = [step for step in job["steps"] if step["name"] == label]
             if len(steps) != 1 or steps[0]["conclusion"] != "success":
@@ -215,6 +223,9 @@ def handover(result, invoke=gh):
             number = steps[0]["number"]
             if type(number) is not int or number <= 0:
                 raise ValueError("Invalid step number")
+            if label in PUBLICATION_STEPS and number <= previous:
+                raise ValueError("Publication steps out of order")
+            previous = max(previous, number)
             lines.append(
                 f"- [{name} - {label}]({base}/{run}/job/{job['id']}#step:{number}:1)"
             )

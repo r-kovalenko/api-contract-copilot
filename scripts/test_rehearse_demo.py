@@ -167,3 +167,21 @@ def test_runtime_diagnostics(monkeypatch):
     problems = demo.prerequisites()
     assert any("Python 3.12" in problem for problem in problems)
     assert any("Unsupported oasdiff platform" in problem for problem in problems)
+
+
+def test_workflow_publishes_only_successful_receipt():
+    import yaml
+
+    path = demo.BACKEND.parent / ".github/workflows/demo-rehearsal.yml"
+    config = yaml.load(path.read_text(encoding="utf8"), Loader=yaml.BaseLoader)
+    rehearsal, upload = config["jobs"]["rehearse"]["steps"][-2:]
+    assert (
+        rehearsal["run"]
+        == 'python scripts/rehearse_demo.py --record "$RUNNER_TEMP/demo-receipt.json"'
+    )
+    assert "continue-on-error" not in rehearsal
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert "if" not in upload
+    assert upload["with"]["path"] == "${{ runner.temp }}/demo-receipt.json"
+    assert upload["with"]["if-no-files-found"] == "error"
+    assert upload["with"]["retention-days"] == "7"

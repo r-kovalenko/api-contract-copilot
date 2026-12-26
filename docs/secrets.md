@@ -2,6 +2,8 @@
 
 Use separate `staging` and `production` environments in each repository. Only `main` is allowed, and a required owner review gates jobs referencing that environment. Self-review is allowed for this one-person project so it does not deadlock. When another maintainer joins, require independent review. Environment protection is not hosting: no server or paid resource is provisioned.
 
+The staging scan workflow requires all three temporary role outputs before invoking the scan client. Missing credentials stop the step before report creation. Check the role assumption step and keep long-lived keys out of the workflow.
+
 ## Store values directly in GitHub
 
 Open repository **Settings â†’ Environments â†’ staging (or production) â†’ Environment secrets â†’ Add environment secret**. Never paste credentials into issues, PRs, Markdown, workflow YAML, or chat.
@@ -76,3 +78,5 @@ If a credential leaks, revoke/rotate it at the provider, update GitHub and the r
 References: [GitHub environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [OWASP Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).
 
 The manual environment check runs only from main in r-kovalenko/api-contract-copilot. Forks and other refs skip validation. A skipped job provides no deployment evidence.
+
+For the offline-model ECS task, run `python backend/check_task_secrets.py "$DATABASE_SECRET_ARN" < task.json` in Bash with the independently approved Secrets Manager ARN. Only the backend may reference DATABASE_URL. Environment files and extra secret mappings fail review. Name checks cannot detect arbitrary secret values or validate IAM access.
