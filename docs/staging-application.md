@@ -6,6 +6,17 @@ authenticate users, or make direct public access safe. ALB/Cognito authenticatio
 task security groups, the single-owner access boundary, secrets delivery and live
 deployment verification remain required in #66.
 
+## ECS container template
+
+Use `infra/aws/staging-containers.example.json` as the containerDefinitions
+fragment for a Fargate task using awsvpc. Replace both image placeholders
+with verified ECR digest URIs, HTTPS_ORIGIN with the approved origin and
+DATABASE_SECRET_ARN with the Secrets Manager reference. Supply an independently
+populated rds-ca volume containing rds.pem. The task also needs execution IAM,
+resource sizing and network controls. Run migrations separately before startup.
+Nginx waits for backend readiness. Only expose port 8080 to the authenticated ALB.
+The fragment alone cannot be registered as a task.
+
 ## Backend configuration
 
 | Runtime variable | Local behavior | Staging/production requirement |
@@ -20,6 +31,12 @@ infer that an unset local configuration is exposed to the Internet. Existing Com
 does not forward these deployment variables and remains a local-only preview.
 Restart processes after changing these settings; middleware and connection pools
 are initialized and cached during a process lifetime.
+
+## Missing migration metadata
+
+If the image has no Alembic revisions or cannot read its migration directory,
+readiness returns 503 before connecting to PostgreSQL. Liveness stays available.
+Verify the packaged migration files before retrying a rollout.
 
 ## Startup and missing secrets
 
@@ -86,6 +103,14 @@ No RDS-specific bundle or secret is provisioned by this PR.
 migration revision. `/api/health` is process liveness and does not prove database
 TLS or authentication. Local mode preserves existing database behavior.
 [PostgreSQL TLS behavior](https://www.postgresql.org/docs/17/libpq-connect.html)
+
+## Fill the task image slots
+
+Use a trusted template containing FRONTEND_ECR_DIGEST_URI and BACKEND_ECR_DIGEST_URI
+as the respective image fields. In Bash run
+`python backend/check_task_images.py candidate.json "$ACCOUNT" "$REGION" --render rendered.json < template.json`.
+The output file must be new. Other fields are copied unchanged, so keep plaintext
+credentials out of the input and review remaining placeholders before registration.
 
 ## Check the proposed ECS images
 

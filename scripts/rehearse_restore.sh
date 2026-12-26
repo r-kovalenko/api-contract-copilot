@@ -106,7 +106,8 @@ with engine.connect() as connection:
 PY
 revision=$(docker exec "$source_id" psql -XAt -U postgres -d restore_test -c 'SELECT revision FROM workflow_states')
 [[ "$revision" == 4 ]]
-echo "Restore verified in ${SECONDS}s including backend checks. Source revision 4, restored revision 3."
+restore_seconds=$SECONDS
+echo "Restore verified in ${restore_seconds}s including backend checks. Source revision 4, restored revision 3."
 
 # Commit through the application connection, then verify from a new process.
 backend "$target_id" python - <<'PY'
@@ -189,7 +190,9 @@ PY
 
 check_rollout restore_test 200
 check_rollout missing_test 503
+rollback_start=$SECONDS
 check_rollout restore_test 200
+rollback_seconds=$((SECONDS - rollback_start))
 state=$(docker exec "$source_id" psql -XAt -U postgres -d restore_test \
   -c 'SELECT revision, status FROM workflow_states')
 [[ "$state" == '4|completed' ]]
@@ -224,6 +227,19 @@ migrate_schema previous
 docker exec "$source_id" psql -X -v ON_ERROR_STOP=1 -U postgres -d schema_test \
   -c "INSERT INTO projects (id, name) VALUES ('11111111-1111-4111-8111-111111111111', 'Recovery demo')"
 check_rollout schema_test 503
+schema_start=$SECONDS
 migrate_schema head
 check_rollout schema_test 200
+schema_seconds=$((SECONDS - schema_start))
 echo "Previous schema rejected. Forward migration restored readiness and project access."
+
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  {
+    echo "## Local recovery rehearsal (synthetic data)"
+    echo "| Verified operation | Seconds |"
+    echo "| --- | ---: |"
+    printf '| Restore through backend verification | %d |\n' "$restore_seconds"
+    printf '| Configuration rollback after 503 | %d |\n' "$rollback_seconds"
+    printf '| Forward migration through readiness | %d |\n' "$schema_seconds"
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
