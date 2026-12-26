@@ -38,3 +38,5 @@ Safe error codes include `missing_credentials`, `invalid_model`, `unsupported_pr
 Protocol follows the official [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) and [structured outputs guide](https://developers.openai.com/api/docs/guides/structured-outputs). Run `python -m pytest backend/tests/test_model_provider.py` for offline request-shape, output validation, retry/time/input/output budget, configuration, cancellation and log-sanitization tests. No SDK/dependency updates are needed.
 
 The live evaluation job skips forks, non-main refs and reruns. Dispatch a fresh run from the main repository to retry. A failed offline baseline prevents the billed step from receiving the provider key.
+
+Before a live evaluation, the gate recomputes contract scores from recorded changes and the pinned expected cases. Inconsistent scores stop dispatch. Regenerate the offline report to retry. This consistency check does not rerun oasdiff.

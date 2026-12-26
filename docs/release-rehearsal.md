@@ -72,6 +72,14 @@ checkouts against their pins and refuses dirty checkouts or existing output file
 The JSON records the three commits and completed checks. It contains no logs or
 database settings. This local record still requires review against CI evidence.
 
+## Save the workflow receipt
+
+Download `demo-receipt-<run ID>-<attempt>` within seven days of a successful
+Demo rehearsal. Compare all three commits in `demo-receipt.json` with the
+candidate before linking the run in the release handover. A pull request run
+can record a temporary merge commit. Dispatch again on the intended main
+revision for release evidence. The receipt does not establish staging health.
+
 ## Release review
 
 In the CI browser walkthrough, the reviewer approves one internal task and
@@ -95,3 +103,5 @@ create the task must no longer be available.
       readiness, then exercise rollback and restore against disposable data.
 - [ ] Record outstanding risks, recovery evidence and operator sign-off in #69.
       Keep release approval pending until the staging gates have evidence.
+
+To check a recorded receipt against the candidate, copy all three full commit IDs independently from the reviewed handover. In Bash run `python backend/check_demo_receipt.py "$COPILOT_SHA" "$PROVIDER_SHA" "$CONSUMER_SHA" < demo-receipt.json`. Verify the original successful Actions run separately. Matching JSON alone cannot establish provenance.

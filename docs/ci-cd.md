@@ -146,3 +146,5 @@ Publication requires positive decimal run and attempt IDs. After checking the im
 The release handover requires a passing frontend build and links to the successful mocked AWS security tests for both foundation and state-bootstrap. Older runs missing those jobs cannot supply a complete handover. These checks do not establish that staging was deployed.
 
 After collecting handover links the reviewer rechecks the source run. A new attempt, changed commit or loss of successful status stops the draft. Wait for the current attempt to finish and repeat review.
+
+Release handovers link both image publication and digest verification steps for each container. The selected main run must show successful publication after the required smoke checks, followed by digest verification. Missing or ambiguous steps stop the draft.

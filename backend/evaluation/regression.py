@@ -16,6 +16,10 @@ GROUPS = {
         "database_integration.py::test_task_execution_concurrent_requests_create_one",
         "database_integration.py::test_task_rejects_unapproved_and_rejected",
     ],
+    "MCP availability": [
+        f"database_integration.py::test_real_demo_mcp_saved_analysis[{scenario}]"
+        for scenario in ("healthy", "provider-down", "consumer-down", "both-down")
+    ],
     "Trace coverage": [
         "telemetry.py::test_http_propagation_and_sensitive_headers_are_not_recorded",
         "telemetry.py::test_agent_tool_model_and_mcp_share_context_without_content",

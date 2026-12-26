@@ -18,7 +18,7 @@ from app.model_provider import (
     provider_from_environment,
 )
 from evaluation.dataset import Dataset, load_dataset
-from evaluation.metrics import summarize
+from evaluation.metrics import score_contract, summarize
 from evaluation.run import Report
 
 BASELINE = Path("evaluation-results/report.json")
@@ -45,6 +45,7 @@ def verify_baseline(data: Dataset) -> str:
         raise ValueError("Oversized baseline")
     baseline = Report.model_validate_json(raw, strict=True)
     digest = hashlib.sha256(data.model_dump_json().encode()).hexdigest()
+    contracts = {(case.id, case.split): case for case in data.contract_cases}
     expected = sorted(
         (case.id, case.split, mode)
         for case in data.retrieval_cases
@@ -59,7 +60,11 @@ def verify_baseline(data: Dataset) -> str:
         or sorted((r.case_id, r.split, r.mode) for r in baseline.retrieval) != expected
         or sorted((c.case_id, c.split) for c in baseline.contracts)
         != sorted((c.id, c.split) for c in data.contract_cases)
-        or not all(c.passed for c in baseline.contracts)
+        or any(
+            not row.passed
+            or row != score_contract(contracts[row.case_id, row.split], row.actual, row.error)
+            for row in baseline.contracts
+        )
         or baseline.summaries != summarize(baseline.retrieval)
         or not all(s.passed for s in baseline.summaries)
     ):
