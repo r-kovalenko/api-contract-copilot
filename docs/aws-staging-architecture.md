@@ -154,6 +154,8 @@ back up database contents. [RDS recovery](https://docs.aws.amazon.com/AmazonRDS/
 
 ### Check a proposed image rollback
 
+Rollback review reports `commits_to_roll_back` from the GitHub comparison. It requires a positive ahead count, zero behind and an exact ancestor match. Duplicate JSON fields and contradictory counts stop review. The count measures Git history, not database migrations.
+
 With authenticated GitHub CLI read access, run from the repository root using
 two successful main CI run IDs and full lowercase commit SHAs.
 
@@ -335,3 +337,5 @@ costs and extras, rounded down and capped at 744 hours. The example gives
 666 and 744 hours respectively. Use the actual month length if shorter.
 Over at idle means even zero active hours exceed the ceiling. Record the estimate date, region, quote link and the resulting
 table for owner review. The tool has no AWS access and enforces no spending cap.
+
+After single-task rollback settles, obtain the replacement task IPv4 address from ECS and fresh unfiltered describe-target-health JSON for the staging target group. Run `python backend/check_rollback_target.py "$TASK_IP" < health.json` in Bash. Multiple targets, draining tasks and active overrides require further review. This offline check cannot verify the task revision or replace authenticated smoke tests.
