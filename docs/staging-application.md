@@ -6,6 +6,17 @@ authenticate users, or make direct public access safe. ALB/Cognito authenticatio
 task security groups, the single-owner access boundary, secrets delivery and live
 deployment verification remain required in #66.
 
+## ECS container template
+
+Use `infra/aws/staging-containers.example.json` as the containerDefinitions
+fragment for a Fargate task using awsvpc. Replace both image placeholders
+with verified ECR digest URIs, HTTPS_ORIGIN with the approved origin and
+DATABASE_SECRET_ARN with the Secrets Manager reference. Supply an independently
+populated rds-ca volume containing rds.pem. The task also needs execution IAM,
+resource sizing and network controls. Run migrations separately before startup.
+Nginx waits for backend readiness. Only expose port 8080 to the authenticated ALB.
+The fragment alone cannot be registered as a task.
+
 ## Backend configuration
 
 | Runtime variable | Local behavior | Staging/production requirement |
