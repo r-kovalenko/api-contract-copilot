@@ -28,6 +28,8 @@ def compare(**changes):
         return json.dumps(
             {
                 "status": "ahead",
+                "ahead_by": 3,
+                "behind_by": 0,
                 "base_commit": {"sha": TARGET},
                 "merge_base_commit": {"sha": TARGET},
                 "untrusted": "private",
@@ -43,6 +45,7 @@ def test_one_image_can_change(publications):
     assert result["changed_components"] == ["backend"]
     assert result["rollback_candidate"]["images"] == publications[1]
     assert result["requires_operator_review"]
+    assert result["commits_to_roll_back"] == 3
     assert "private" not in json.dumps(result)
 
 
@@ -50,6 +53,11 @@ def test_one_image_can_change(publications):
     "change",
     [
         {"status": "behind"},
+        {"ahead_by": True},
+        {"ahead_by": 0},
+        {"ahead_by": -1},
+        {"behind_by": 1},
+        {"behind_by": False},
         {"status": "diverged"},
         {"merge_base_commit": {"sha": CURRENT}},
         {"base_commit": {"sha": CURRENT}},
@@ -103,3 +111,11 @@ def test_migration_signal_never_authorizes_rollback(publications, files, signal)
     assert result["migration_changes"] == signal
     assert result["requires_operator_review"] is True
     assert "private" not in json.dumps(result)
+
+
+def test_duplicate_history_status_rejected(publications):
+    def ambiguous(*args):
+        return '{"status":"diverged",' + compare()(*args)[1:]
+
+    with pytest.raises(ValueError, match="Duplicate evidence field"):
+        rollback.review(2, CURRENT, 1, TARGET, ambiguous)
