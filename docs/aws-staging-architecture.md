@@ -152,6 +152,10 @@ database until verification and a documented retention decision. Record actual
 recovery times and the latest restorable time. Terraform state versions do not
 back up database contents. [RDS recovery](https://docs.aws.amazon.com/AmazonRDS/latest/gettingstartedguide/managing-backup-restore.html)
 
+### Verify the restored ECS service
+
+After rollback settles, save a fresh ECS describe-services response for the staging service. In Bash run `python backend/check_rollback_service.py "$SERVICE_ARN" "$ROLLBACK_TASK_ARN" < service.json` with the independently selected service and task definition ARNs. Expect one completed primary deployment with one running task and no pending tasks. Verify target health and data separately.
+
 ### Check a proposed image rollback
 
 Rollback review reports `commits_to_roll_back` from the GitHub comparison. It requires a positive ahead count, zero behind and an exact ancestor match. Duplicate JSON fields and contradictory counts stop review. The count measures Git history, not database migrations.
@@ -308,6 +312,13 @@ and maximum acceptable age in hours. In Bash run
 The offline check requires encrypted, available PostgreSQL metadata and a
 timezone-aware creation timestamp. It cannot prove KMS access, data integrity
 or restore success. Verify these on an isolated restored instance.
+
+### Recovery timing in CI
+
+The successful backend container drill appends whole seconds for archive restore
+through backend verification, configuration rollback after the outage probe,
+and forward migration through the readiness probe. The measurements include
+local container overhead. Record actual staging recovery times separately.
 
 ### Failed restore rehearsal
 
