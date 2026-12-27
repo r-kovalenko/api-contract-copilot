@@ -152,6 +152,10 @@ database until verification and a documented retention decision. Record actual
 recovery times and the latest restorable time. Terraform state versions do not
 back up database contents. [RDS recovery](https://docs.aws.amazon.com/AmazonRDS/latest/gettingstartedguide/managing-backup-restore.html)
 
+### Verify the restored ECS service
+
+After rollback settles, save a fresh ECS describe-services response for the staging service. In Bash run `python backend/check_rollback_service.py "$SERVICE_ARN" "$ROLLBACK_TASK_ARN" < service.json` with the independently selected service and task definition ARNs. Expect one completed primary deployment with one running task and no pending tasks. Verify target health and data separately.
+
 ### Check a proposed image rollback
 
 Rollback review reports `commits_to_roll_back` from the GitHub comparison. It requires a positive ahead count, zero behind and an exact ancestor match. Duplicate JSON fields and contradictory counts stop review. The count measures Git history, not database migrations.
@@ -309,6 +313,13 @@ The offline check requires encrypted, available PostgreSQL metadata and a
 timezone-aware creation timestamp. It cannot prove KMS access, data integrity
 or restore success. Verify these on an isolated restored instance.
 
+### Recovery timing in CI
+
+The successful backend container drill appends whole seconds for archive restore
+through backend verification, configuration rollback after the outage probe,
+and forward migration through the readiness probe. The measurements include
+local container overhead. Record actual staging recovery times separately.
+
 ### Failed restore rehearsal
 
 Before timing a clean restore, the local rehearsal creates a conflicting workflow table on the disposable target. It requires the expected conflict, checks that project and session tables were rolled back and verifies the original marker row. Only then does it remove the fixture and retry the same archive. This checks PostgreSQL transaction behavior locally. A staging snapshot recovery exercise is still required.
@@ -337,3 +348,5 @@ costs and extras, rounded down and capped at 744 hours. The example gives
 666 and 744 hours respectively. Use the actual month length if shorter.
 Over at idle means even zero active hours exceed the ceiling. Record the estimate date, region, quote link and the resulting
 table for owner review. The tool has no AWS access and enforces no spending cap.
+
+After single-task rollback settles, obtain the replacement task IPv4 address from ECS and fresh unfiltered describe-target-health JSON for the staging target group. Run `python backend/check_rollback_target.py "$TASK_IP" < health.json` in Bash. Multiple targets, draining tasks and active overrides require further review. This offline check cannot verify the task revision or replace authenticated smoke tests.
