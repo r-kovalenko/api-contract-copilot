@@ -40,6 +40,10 @@ the demo tests. A failed evaluation stops the rehearsal and triggers container
 cleanup. The temporary report is discarded on exit. Use the CI evaluation
 artifact for a lasting record.
 
+## Draft release notes
+
+Draft main-repository release notes locally with `python backend/release_notes.py PREVIOUS_SHA CANDIDATE_SHA`. Use full commit IDs from a trusted checkout with complete history. Review the first-parent subjects and full comparison, add user-facing changes and complete the checklist before publication. Split ranges longer than 500 entries.
+
 ## What to verify
 
 1. Look for six successful MCP operations covering provider contracts and changes
@@ -103,3 +107,5 @@ create the task must no longer be available.
       readiness, then exercise rollback and restore against disposable data.
 - [ ] Record outstanding risks, recovery evidence and operator sign-off in #69.
       Keep release approval pending until the staging gates have evidence.
+
+To check a recorded receipt against the candidate, copy all three full commit IDs independently from the reviewed handover. In Bash run `python backend/check_demo_receipt.py "$COPILOT_SHA" "$PROVIDER_SHA" "$CONSUMER_SHA" < demo-receipt.json`. Verify the original successful Actions run separately. Matching JSON alone cannot establish provenance.
